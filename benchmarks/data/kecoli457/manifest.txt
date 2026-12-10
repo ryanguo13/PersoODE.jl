@@ -1,0 +1,10 @@
+n_states=3003
+n_rxns=5239
+n_groups=2666
+n_pools=456
+n_net=457
+n_times=200
+S_nnz=14727
+pools_nnz=2631
+net_map_nnz=855
+dependencies_nnz=7377

@@ -1,0 +1,11 @@
+{
+  "benchmark_id": "POLLU",
+  "source_url": "https://raw.githubusercontent.com/SciML/SciMLBenchmarks.jl/master/benchmarks/StiffODE/Pollution.jmd",
+  "local_file": "models/pollu/Pollution.jmd",
+  "bytes": 14544,
+  "sha256": "d48799f532d2dc24d90575b339bbe062500e85322b5beb15df4ef6e97e534d13",
+  "downloaded_at_utc": "2026-12-09T08:08:53.447878+00:00",
+  "http_status": 200,
+  "etag": "\"1ba9f0b47b2c525c5eb07efded2e91a6153aa3df0c7e4461862a7a78350cb626\"",
+  "last_modified": null
+}

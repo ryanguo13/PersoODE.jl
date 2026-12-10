@@ -1,0 +1,1444 @@
+{
+  "canonical_stiff": {
+    "B0b_adaptive": [
+      {
+        "clipping_count": 0,
+        "pool_err": 6.730727086790012e-16,
+        "accepted_steps": 145,
+        "max_err": 1.1125533830425027e-5,
+        "median_seconds": 0.0003726,
+        "seconds": 0.0003726,
+        "nfev": 291,
+        "projection_count": 0,
+        "min_y": 1.0e-18,
+        "rejected_steps": 0,
+        "all_seconds": [
+          0.0003867,
+          0.00035370000000000003,
+          0.0003726,
+          0.00034720000000000004,
+          0.0003796
+        ],
+        "repeats": 5,
+        "id": "PERSO-W2",
+        "iqr_seconds": 2.589999999999998e-5
+      },
+      {
+        "clipping_count": 0,
+        "pool_err": 7.077671781985373e-16,
+        "accepted_steps": 43,
+        "max_err": 6.182709917368356e-5,
+        "median_seconds": 0.00015480000000000002,
+        "seconds": 0.00015480000000000002,
+        "nfev": 132,
+        "projection_count": 0,
+        "min_y": 1.0e-18,
+        "rejected_steps": 1,
+        "all_seconds": [
+          0.0002563,
+          0.00015480000000000002,
+          0.0001461,
+          0.0001539,
+          0.0001629
+        ],
+        "repeats": 5,
+        "id": "PERSO-W2SA",
+        "iqr_seconds": 9.000000000000002e-6
+      },
+      {
+        "clipping_count": 0,
+        "pool_err": 9.853229343548264e-16,
+        "accepted_steps": 40,
+        "max_err": 2.3373824547645583e-5,
+        "median_seconds": 0.00016790000000000002,
+        "seconds": 0.00016790000000000002,
+        "nfev": 161,
+        "projection_count": 0,
+        "min_y": 1.0e-18,
+        "rejected_steps": 0,
+        "all_seconds": [
+          0.00020950000000000002,
+          0.00016790000000000002,
+          0.000161,
+          0.0001953,
+          0.0001609
+        ],
+        "repeats": 5,
+        "id": "PERSO-W3",
+        "iqr_seconds": 3.4299999999999993e-5
+      },
+      {
+        "pool_err": 5.551115123125783e-16,
+        "accepted_steps": 53,
+        "max_err": 2.3906725290484543e-5,
+        "median_seconds": 7.54e-5,
+        "seconds": 7.54e-5,
+        "retcode": "Success",
+        "nfev": 332,
+        "min_y": 1.0e-18,
+        "rejected_steps": 2,
+        "all_seconds": [
+          9.67e-5,
+          6.81e-5,
+          6.670000000000001e-5,
+          7.54e-5,
+          8.170000000000001e-5
+        ],
+        "repeats": 5,
+        "id": "ROS34PW2",
+        "iqr_seconds": 1.3600000000000005e-5
+      },
+      {
+        "pool_err": 7.771561172376096e-16,
+        "accepted_steps": 27,
+        "max_err": 2.8418810679720075e-8,
+        "median_seconds": 6.71e-5,
+        "seconds": 6.71e-5,
+        "retcode": "Success",
+        "nfev": 245,
+        "min_y": 1.0e-18,
+        "rejected_steps": 0,
+        "all_seconds": [
+          7.92e-5,
+          6.340000000000001e-5,
+          6.3e-5,
+          6.71e-5,
+          8.060000000000001e-5
+        ],
+        "repeats": 5,
+        "id": "Rodas5P",
+        "iqr_seconds": 1.579999999999999e-5
+      },
+      {
+        "pool_err": 2.9291146494414555e-8,
+        "accepted_steps": 65,
+        "max_err": 2.346887975956946e-6,
+        "median_seconds": 0.0001216,
+        "seconds": 0.0001216,
+        "retcode": "Success",
+        "nfev": 122,
+        "min_y": 1.0e-18,
+        "rejected_steps": 5,
+        "all_seconds": [
+          0.00018040000000000002,
+          0.00011590000000000001,
+          0.0001093,
+          0.00012880000000000001,
+          0.0001216
+        ],
+        "repeats": 5,
+        "id": "FBDF",
+        "iqr_seconds": 1.2900000000000002e-5
+      },
+      {
+        "pool_err": 1.8735013540549517e-14,
+        "accepted_steps": 61,
+        "max_err": 6.551340024540941e-5,
+        "median_seconds": 8.2e-5,
+        "seconds": 8.2e-5,
+        "retcode": "Success",
+        "nfev": 95,
+        "min_y": 1.0e-18,
+        "rejected_steps": 3,
+        "all_seconds": [
+          0.00012900000000000002,
+          8.83e-5,
+          7.33e-5,
+          8.2e-5,
+          7.76e-5
+        ],
+        "repeats": 5,
+        "id": "QNDF",
+        "iqr_seconds": 1.0700000000000003e-5
+      }
+    ],
+    "B0a_ratio_1e6_adaptive": {
+      "far_positive": [
+        {
+          "median_seconds": 0.0004709,
+          "seconds": 0.0004709,
+          "clipping_count": 0,
+          "nfev": 441,
+          "projection_count": 0,
+          "min_y": 1.0e-18,
+          "fast_net_flux_err": 1.3504177331924438e-7,
+          "rejected_steps": 0,
+          "accepted_steps": 220,
+          "max_err": 3.635687683578581e-6,
+          "pool_err": 1.1102230246251565e-15,
+          "all_seconds": [
+            0.00047860000000000003,
+            0.0004644,
+            0.0004709,
+            0.0005171,
+            0.0004662
+          ],
+          "repeats": 5,
+          "id": "PERSO-W2",
+          "iqr_seconds": 1.240000000000003e-5
+        },
+        {
+          "median_seconds": 0.00023980000000000003,
+          "seconds": 0.00023980000000000003,
+          "clipping_count": 0,
+          "nfev": 250,
+          "projection_count": 0,
+          "min_y": 1.0e-18,
+          "fast_net_flux_err": 4.534376785159111e-7,
+          "rejected_steps": 0,
+          "accepted_steps": 83,
+          "max_err": 6.543788040491716e-6,
+          "pool_err": 4.440892098500626e-16,
+          "all_seconds": [
+            0.00022190000000000003,
+            0.0002244,
+            0.0016427000000000002,
+            0.00023980000000000003,
+            0.0002483
+          ],
+          "repeats": 5,
+          "id": "PERSO-W2SA",
+          "iqr_seconds": 2.3900000000000012e-5
+        },
+        {
+          "median_seconds": 0.000184,
+          "seconds": 0.000184,
+          "clipping_count": 0,
+          "nfev": 207,
+          "projection_count": 0,
+          "min_y": 1.0e-18,
+          "fast_net_flux_err": 3.597233444452286e-7,
+          "rejected_steps": 2,
+          "accepted_steps": 50,
+          "max_err": 7.160748427825769e-7,
+          "pool_err": 4.440892098500626e-16,
+          "all_seconds": [
+            0.00018050000000000002,
+            0.00021,
+            0.0001829,
+            0.0002157,
+            0.000184
+          ],
+          "repeats": 5,
+          "id": "PERSO-W3",
+          "iqr_seconds": 2.7100000000000008e-5
+        },
+        {
+          "fast_net_flux_err": 7.206108421087265e-8,
+          "pool_err": 5.340941665104186e-16,
+          "accepted_steps": 67,
+          "max_err": 4.0891403396692283e-7,
+          "median_seconds": 7.08e-5,
+          "seconds": 7.08e-5,
+          "retcode": "Success",
+          "nfev": 404,
+          "min_y": 1.0e-18,
+          "rejected_steps": 0,
+          "all_seconds": [
+            7.500000000000001e-5,
+            7.08e-5,
+            6.68e-5,
+            0.0001133,
+            6.7e-5
+          ],
+          "repeats": 5,
+          "id": "ROS34PW2",
+          "iqr_seconds": 8.000000000000005e-6
+        },
+        {
+          "fast_net_flux_err": 0.0,
+          "pool_err": 2.581268532253489e-15,
+          "accepted_steps": 28,
+          "max_err": 2.928299269733259e-11,
+          "median_seconds": 5.84e-5,
+          "seconds": 5.84e-5,
+          "retcode": "Success",
+          "nfev": 254,
+          "min_y": 1.0e-18,
+          "rejected_steps": 0,
+          "all_seconds": [
+            5.45e-5,
+            5.84e-5,
+            5.7400000000000006e-5,
+            7.42e-5,
+            5.95e-5
+          ],
+          "repeats": 5,
+          "id": "Rodas5P",
+          "iqr_seconds": 2.099999999999997e-6
+        },
+        {
+          "fast_net_flux_err": 4.644971340894699e-8,
+          "pool_err": 6.8450281937165736e-6,
+          "accepted_steps": 73,
+          "max_err": 1.4986674360673025e-6,
+          "median_seconds": 0.00013780000000000002,
+          "seconds": 0.00013780000000000002,
+          "retcode": "Success",
+          "nfev": 125,
+          "min_y": 1.0e-18,
+          "rejected_steps": 6,
+          "all_seconds": [
+            0.00013780000000000002,
+            0.00011470000000000001,
+            0.0001404,
+            0.0001675,
+            0.0001232
+          ],
+          "repeats": 5,
+          "id": "FBDF",
+          "iqr_seconds": 1.7199999999999984e-5
+        },
+        {
+          "fast_net_flux_err": 1.6847625374794006e-6,
+          "pool_err": 9.115733888764987e-14,
+          "accepted_steps": 71,
+          "max_err": 9.57272675411458e-6,
+          "median_seconds": 9.17e-5,
+          "seconds": 9.17e-5,
+          "retcode": "Success",
+          "nfev": 158,
+          "min_y": 1.0e-18,
+          "rejected_steps": 1,
+          "all_seconds": [
+            9.17e-5,
+            9.89e-5,
+            7.77e-5,
+            9.570000000000001e-5,
+            8.42e-5
+          ],
+          "repeats": 5,
+          "id": "QNDF",
+          "iqr_seconds": 1.1500000000000008e-5
+        }
+      ],
+      "fast_equilibrium": [
+        {
+          "median_seconds": 0.0001129,
+          "seconds": 0.0001129,
+          "clipping_count": 0,
+          "nfev": 87,
+          "projection_count": 0,
+          "min_y": 0.1,
+          "fast_net_flux_err": 0.000289943884126842,
+          "rejected_steps": 0,
+          "accepted_steps": 43,
+          "max_err": 5.237327211859988e-6,
+          "pool_err": 4.440892098500626e-16,
+          "all_seconds": [
+            0.00023080000000000003,
+            0.00012890000000000002,
+            0.0001129,
+            0.00011250000000000001,
+            0.000111
+          ],
+          "repeats": 5,
+          "id": "PERSO-W2",
+          "iqr_seconds": 1.6400000000000006e-5
+        },
+        {
+          "median_seconds": 0.0001073,
+          "seconds": 0.0001073,
+          "clipping_count": 0,
+          "nfev": 88,
+          "projection_count": 0,
+          "min_y": 0.1,
+          "fast_net_flux_err": 1.4820834621787071e-6,
+          "rejected_steps": 0,
+          "accepted_steps": 29,
+          "max_err": 9.45278093095192e-6,
+          "pool_err": 2.220446049250313e-16,
+          "all_seconds": [
+            0.0001073,
+            0.0001381,
+            9.27e-5,
+            9.39e-5,
+            0.00012190000000000001
+          ],
+          "repeats": 5,
+          "id": "PERSO-W2SA",
+          "iqr_seconds": 2.8000000000000003e-5
+        },
+        {
+          "median_seconds": 5.44e-5,
+          "seconds": 5.44e-5,
+          "clipping_count": 0,
+          "nfev": 29,
+          "projection_count": 0,
+          "min_y": 0.1,
+          "fast_net_flux_err": 4.38102288171649e-5,
+          "rejected_steps": 0,
+          "accepted_steps": 7,
+          "max_err": 1.3203937074268701e-6,
+          "pool_err": 0.0,
+          "all_seconds": [
+            9.350000000000001e-5,
+            5.13e-5,
+            5.44e-5,
+            4.8e-5,
+            5.520000000000001e-5
+          ],
+          "repeats": 5,
+          "id": "PERSO-W3",
+          "iqr_seconds": 3.900000000000007e-6
+        },
+        {
+          "fast_net_flux_err": 9.185168892145157e-8,
+          "pool_err": 2.498001805406602e-16,
+          "accepted_steps": 15,
+          "max_err": 5.218727616718155e-7,
+          "median_seconds": 4.19e-5,
+          "seconds": 4.19e-5,
+          "retcode": "Success",
+          "nfev": 92,
+          "min_y": 0.1,
+          "rejected_steps": 0,
+          "all_seconds": [
+            7.8e-5,
+            4.2900000000000006e-5,
+            2.9900000000000002e-5,
+            3.62e-5,
+            4.19e-5
+          ],
+          "repeats": 5,
+          "id": "ROS34PW2",
+          "iqr_seconds": 6.700000000000007e-6
+        },
+        {
+          "fast_net_flux_err": 0.0,
+          "pool_err": 9.159339953157541e-16,
+          "accepted_steps": 5,
+          "max_err": 4.798084152213278e-11,
+          "median_seconds": 2.8700000000000003e-5,
+          "seconds": 2.8700000000000003e-5,
+          "retcode": "Success",
+          "nfev": 47,
+          "min_y": 0.1,
+          "rejected_steps": 0,
+          "all_seconds": [
+            9.82e-5,
+            4.0100000000000006e-5,
+            2.4900000000000002e-5,
+            2.8700000000000003e-5,
+            2.8400000000000003e-5
+          ],
+          "repeats": 5,
+          "id": "Rodas5P",
+          "iqr_seconds": 1.1700000000000003e-5
+        },
+        {
+          "fast_net_flux_err": 3.293389454483986e-7,
+          "pool_err": 3.7002326203072755e-10,
+          "accepted_steps": 18,
+          "max_err": 1.8714633163163796e-6,
+          "median_seconds": 5.53e-5,
+          "seconds": 5.53e-5,
+          "retcode": "Success",
+          "nfev": 33,
+          "min_y": 0.1,
+          "rejected_steps": 2,
+          "all_seconds": [
+            0.00010470000000000001,
+            5.53e-5,
+            4.25e-5,
+            6.09e-5,
+            4.32e-5
+          ],
+          "repeats": 5,
+          "id": "FBDF",
+          "iqr_seconds": 1.7700000000000003e-5
+        },
+        {
+          "fast_net_flux_err": 2.1988525986671448e-6,
+          "pool_err": 2.528532938583794e-14,
+          "accepted_steps": 19,
+          "max_err": 1.24945204980631e-5,
+          "median_seconds": 4.1400000000000003e-5,
+          "seconds": 4.1400000000000003e-5,
+          "retcode": "Success",
+          "nfev": 46,
+          "min_y": 0.1,
+          "rejected_steps": 0,
+          "all_seconds": [
+            6.3e-5,
+            4.97e-5,
+            4.1400000000000003e-5,
+            3.96e-5,
+            3.9e-5
+          ],
+          "repeats": 5,
+          "id": "QNDF",
+          "iqr_seconds": 1.0100000000000002e-5
+        }
+      ]
+    },
+    "B0b_macro_steps": [
+      {
+        "W2_unthrottled": {
+          "min_y": 0.022293188414872295,
+          "pool_err": 0.0
+        },
+        "PERSO-W3": {
+          "alpha": 0.3898298996328683,
+          "tau": 2.6824725676188432,
+          "min_y": 0.008196463558042377,
+          "pool_err": 5.551115123125783e-17
+        },
+        "h": 0.1,
+        "PERSO-W2SA": {
+          "alpha": 0.34998443712187166,
+          "tau": 2.757778620762429,
+          "min_y": 0.019564412527219716,
+          "pool_err": 2.7755575615628914e-17
+        },
+        "PERSO-W2": {
+          "alpha": 0.5101381594034314,
+          "tau": 1.571352954432497,
+          "min_y": 0.03967857921053239,
+          "pool_err": 5.551115123125783e-17
+        }
+      },
+      {
+        "W2_unthrottled": {
+          "min_y": 0.03628822571857246,
+          "pool_err": 0.0
+        },
+        "PERSO-W3": {
+          "alpha": 0.3946009247330454,
+          "tau": 2.6354483121345083,
+          "min_y": 0.008470948875529405,
+          "pool_err": 8.326672684688674e-17
+        },
+        "h": 1.0,
+        "PERSO-W2SA": {
+          "alpha": 0.3542994197783976,
+          "tau": 2.7266801806040597,
+          "min_y": 0.020017004965091123,
+          "pool_err": 8.326672684688674e-17
+        },
+        "PERSO-W2": {
+          "alpha": 0.5225093038184256,
+          "tau": 1.516457498292742,
+          "min_y": 0.0415273696593656,
+          "pool_err": 5.551115123125783e-17
+        }
+      },
+      {
+        "W2_unthrottled": {
+          "min_y": -0.2773588834017573,
+          "pool_err": 0.0
+        },
+        "PERSO-W3": {
+          "alpha": 0.4004803790770671,
+          "tau": 2.432652622402577,
+          "min_y": 0.008816963633228952,
+          "pool_err": 1.1102230246251565e-16
+        },
+        "h": 10.0,
+        "PERSO-W2SA": {
+          "alpha": 0.40556160111404327,
+          "tau": 2.4008113197048218,
+          "min_y": 0.025765804883557425,
+          "pool_err": 0.0
+        },
+        "PERSO-W2": {
+          "alpha": 0.6347355629908111,
+          "tau": 1.0990541844372412,
+          "min_y": 0.07813283550217354,
+          "pool_err": 0.0
+        }
+      },
+      {
+        "W2_unthrottled": {
+          "min_y": -12.860442828899249,
+          "pool_err": 0.0
+        },
+        "PERSO-W3": {
+          "alpha": 0.01739876469913169,
+          "tau": 57.47504733511704,
+          "min_y": 5.17534484281712e-7,
+          "pool_err": 6.938893903907228e-18
+        },
+        "h": 100.0,
+        "PERSO-W2SA": {
+          "alpha": 0.234253423014893,
+          "tau": 1.7187332775760032e17,
+          "min_y": 0.03989895987472002,
+          "pool_err": 2.220446049250313e-16
+        },
+        "PERSO-W2": {
+          "alpha": 1.0856569807287337e-18,
+          "tau": 9.211012481389495e17,
+          "min_y": 1.1786510798050301e-54,
+          "pool_err": 1.2877787807814456e-17
+        }
+      }
+    ],
+    "Robertson_adaptive": [
+      {
+        "clipping_count": 0,
+        "pool_err": 1.3322676295501878e-15,
+        "accepted_steps": 575,
+        "max_err": 3.471106072672203e-5,
+        "median_seconds": 0.0017326000000000002,
+        "seconds": 0.0017326000000000002,
+        "nfev": 1330,
+        "projection_count": 0,
+        "min_y": 0.0,
+        "rejected_steps": 179,
+        "all_seconds": [
+          0.0016839000000000001,
+          0.0022589000000000003,
+          0.0017326000000000002,
+          0.0017748000000000002,
+          0.0016699000000000002
+        ],
+        "repeats": 5,
+        "id": "PERSO-W2(y0=[1,0,0])",
+        "iqr_seconds": 9.09000000000001e-5
+      },
+      {
+        "clipping_count": 0,
+        "pool_err": 6.661338147750939e-16,
+        "accepted_steps": 293,
+        "max_err": 7.31184246585137e-5,
+        "median_seconds": 0.0015649000000000001,
+        "seconds": 0.0015649000000000001,
+        "nfev": 1268,
+        "projection_count": 0,
+        "min_y": 0.0,
+        "rejected_steps": 194,
+        "all_seconds": [
+          0.0014081,
+          0.0013818,
+          0.0016574,
+          0.001758,
+          0.0015649000000000001
+        ],
+        "repeats": 5,
+        "id": "PERSO-W2SA(y0=[1,0,0])",
+        "iqr_seconds": 0.00024930000000000004
+      },
+      {
+        "clipping_count": 0,
+        "pool_err": 1.1102230246251565e-15,
+        "accepted_steps": 236,
+        "max_err": 8.77661695519727e-6,
+        "median_seconds": 0.0008507,
+        "seconds": 0.0008507,
+        "nfev": 960,
+        "projection_count": 0,
+        "min_y": 1.0e-18,
+        "rejected_steps": 5,
+        "all_seconds": [
+          0.0009763,
+          0.0009177,
+          0.0008507,
+          0.0007879,
+          0.0008075000000000001
+        ],
+        "repeats": 5,
+        "id": "PERSO-W3(y0=pos)",
+        "iqr_seconds": 0.00011019999999999997
+      },
+      {
+        "pool_err": 1.3322676295501878e-15,
+        "accepted_steps": 289,
+        "max_err": 0.002031724471577294,
+        "median_seconds": 0.0002463,
+        "seconds": 0.0002463,
+        "retcode": "Success",
+        "nfev": 1746,
+        "min_y": 1.0e-18,
+        "rejected_steps": 3,
+        "all_seconds": [
+          0.0002704,
+          0.0002264,
+          0.0002786,
+          0.0002463,
+          0.00022820000000000002
+        ],
+        "repeats": 5,
+        "id": "ROS34PW2-1e-5",
+        "iqr_seconds": 4.2199999999999996e-5
+      },
+      {
+        "pool_err": 6.661338147750939e-16,
+        "accepted_steps": 100,
+        "max_err": 1.3851887312280346e-7,
+        "median_seconds": 0.00019710000000000002,
+        "seconds": 0.00019710000000000002,
+        "retcode": "Success",
+        "nfev": 902,
+        "min_y": 1.0e-18,
+        "rejected_steps": 0,
+        "all_seconds": [
+          0.00019710000000000002,
+          0.00014580000000000002,
+          0.00019160000000000002,
+          0.000202,
+          0.00022490000000000002
+        ],
+        "repeats": 5,
+        "id": "Rodas5P-1e-5",
+        "iqr_seconds": 1.0399999999999982e-5
+      },
+      {
+        "pool_err": 3.7362620997072327e-8,
+        "accepted_steps": 261,
+        "max_err": 3.1825375097493946e-6,
+        "median_seconds": 0.00043480000000000005,
+        "seconds": 0.00043480000000000005,
+        "retcode": "Success",
+        "nfev": 783,
+        "min_y": 1.0e-18,
+        "rejected_steps": 11,
+        "all_seconds": [
+          0.00043480000000000005,
+          0.0005336000000000001,
+          0.00041660000000000004,
+          0.0005303,
+          0.00042750000000000004
+        ],
+        "repeats": 5,
+        "id": "FBDF-1e-5",
+        "iqr_seconds": 0.0001028
+      },
+      {
+        "pool_err": 6.5503158452884236e-15,
+        "accepted_steps": 217,
+        "max_err": 5.994999953412442e-6,
+        "median_seconds": 0.00025590000000000004,
+        "seconds": 0.00025590000000000004,
+        "retcode": "Success",
+        "nfev": 724,
+        "min_y": 1.0e-18,
+        "rejected_steps": 15,
+        "all_seconds": [
+          0.0009691000000000001,
+          0.00025590000000000004,
+          0.0002547,
+          0.00026440000000000003,
+          0.0002063
+        ],
+        "repeats": 5,
+        "id": "QNDF-1e-5",
+        "iqr_seconds": 9.700000000000019e-6
+      }
+    ],
+    "Robertson_macro_steps": [
+      {
+        "PERSO-W3": {
+          "mass_err": 0.0,
+          "min_y": 1.1257165563053701e-77
+        },
+        "h": 0.1,
+        "W2_unthrottled_min_y": -7.025445251485812,
+        "PERSO-W2SA": {
+          "mass_err": 0.0,
+          "min_y": 1.1827847419791834e-55
+        },
+        "PERSO-W2": {
+          "mass_err": 0.0,
+          "min_y": 2.0260710708401465e-56
+        }
+      },
+      {
+        "PERSO-W3": {
+          "mass_err": 0.0,
+          "min_y": 1.925929944387236e-34
+        },
+        "h": 1.0,
+        "W2_unthrottled_min_y": -7029.398051152264,
+        "PERSO-W2SA": {
+          "mass_err": 0.0,
+          "min_y": 1.1802058295015098e-61
+        },
+        "PERSO-W2": {
+          "mass_err": 0.0,
+          "min_y": 1.925929944387236e-34
+        }
+      },
+      {
+        "PERSO-W3": {
+          "mass_err": 0.0,
+          "min_y": 2.2418263483054957e-101
+        },
+        "h": 100.0,
+        "W2_unthrottled_min_y": -7.029437218463121e9,
+        "PERSO-W2SA": {
+          "mass_err": 0.0,
+          "min_y": 8.368813391937647e-73
+        },
+        "PERSO-W2": {
+          "mass_err": 0.0,
+          "min_y": 1.4358613720520737e-73
+        }
+      }
+    ],
+    "B0a_ratio_1e6_fixed64": [
+      {
+        "endpoint_error": 2.159556815040098e-6,
+        "variant": "W2",
+        "initial": "fast_equilibrium",
+        "fast_net_flux_error": 0.00024920469149947166,
+        "status": "ok",
+        "min_y": 0.1
+      },
+      {
+        "endpoint_error": 1.6420346664047791e-6,
+        "variant": "W2SA",
+        "initial": "fast_equilibrium",
+        "fast_net_flux_error": 5.6092394515872e-6,
+        "status": "ok",
+        "min_y": 0.1
+      },
+      {
+        "endpoint_error": 9.263112499269255e-11,
+        "variant": "W3",
+        "initial": "fast_equilibrium",
+        "fast_net_flux_error": 1.2319069355726242e-5,
+        "status": "ok",
+        "min_y": 0.1
+      },
+      {
+        "endpoint_error": 0.0008201415678168178,
+        "variant": "W2",
+        "initial": "far_positive",
+        "fast_net_flux_error": 0.00014230504166334867,
+        "status": "ok",
+        "min_y": 1.0e-18
+      },
+      {
+        "endpoint_error": 0.0037707832291124233,
+        "variant": "W2SA",
+        "initial": "far_positive",
+        "fast_net_flux_error": 0.0006654851604253054,
+        "status": "ok",
+        "min_y": 1.0e-18
+      },
+      {
+        "endpoint_error": 0.6776647541308658,
+        "variant": "W3",
+        "initial": "far_positive",
+        "fast_net_flux_error": 2.999999938172489e6,
+        "status": "ok",
+        "min_y": 7.188368915e-315
+      }
+    ]
+  },
+  "metadata": {
+    "cpu_threads": 16,
+    "blas_num_threads": 1,
+    "differential_equations_version": "8.1.1",
+    "timestamp_utc": "2026-12-09T08:31:55Z",
+    "os": "NT-x86_64-w64-mingw32",
+    "total_benchmark_seconds": 103.1544525,
+    "julia_version": "1.13.4"
+  },
+  "kecoli457": {
+    "model": "k-ecoli457",
+    "results": [
+      {
+        "classification_seconds": 0.003957799999999999,
+        "nlu": 143,
+        "jacobian_seconds": 0.017668000000000007,
+        "clipping_count": 0,
+        "Net_1e-2": 0.05391505195058153,
+        "solve_only_seconds": 0.5683977,
+        "F_1e-3": 0.0037960349330223757,
+        "accepted_steps": 736,
+        "C_1e-5": 0.1468411243411818,
+        "lu_seconds": 0.17656019999999997,
+        "min_raw_output": 0.0,
+        "median_seconds": 0.5705564000000001,
+        "seconds": 0.5705564000000001,
+        "F_1e-5": 0.3796034933022375,
+        "Net_1e-3": 0.5391505195058153,
+        "nfev": 3002,
+        "projection_count": 0,
+        "njev": 94,
+        "rejected_steps": 19,
+        "C_1e-3": 0.001468411243411818,
+        "split_coverage": 1.0,
+        "all_seconds": [
+          0.5732587,
+          0.7305043,
+          0.5624156,
+          0.5705564000000001,
+          0.5366361000000001
+        ],
+        "partition_seconds": 0.0009794,
+        "partition_switches": 2,
+        "repeats": 5,
+        "id": "PERSO-W3-Dense-1e-03",
+        "E_pool": 4.1977277556726194e-11,
+        "schur_setup_seconds": 0.0013237000000000001,
+        "solve_seconds": 0.10692720000000004,
+        "flux_seconds": 0.02939380000000005,
+        "controller_resets": 0,
+        "significant_negative_count": 0,
+        "iqr_seconds": 0.010843099999999994
+      },
+      {
+        "classification_seconds": 0.0036211,
+        "nlu": 143,
+        "jacobian_seconds": 0.014778099999999999,
+        "clipping_count": 0,
+        "Net_1e-2": 0.053915116031544204,
+        "solve_only_seconds": 0.6171868,
+        "F_1e-3": 0.0037960971593640233,
+        "accepted_steps": 736,
+        "C_1e-5": 0.14684107359740778,
+        "lu_seconds": 0.23654630000000001,
+        "min_raw_output": 0.0,
+        "median_seconds": 0.6188229000000001,
+        "seconds": 0.6188229000000001,
+        "F_1e-5": 0.3796097159364023,
+        "Net_1e-3": 0.5391511603154421,
+        "nfev": 3002,
+        "projection_count": 0,
+        "njev": 94,
+        "rejected_steps": 19,
+        "C_1e-3": 0.0014684107359740778,
+        "split_coverage": 1.0,
+        "all_seconds": [
+          0.6198592,
+          0.6094077,
+          0.6426814000000001,
+          0.6128195000000001,
+          0.6188229000000001
+        ],
+        "partition_seconds": 0.000848,
+        "partition_switches": 2,
+        "repeats": 5,
+        "id": "PERSO-W3-Sparse-1e-03",
+        "E_pool": 4.482338458733358e-11,
+        "schur_setup_seconds": 0.0011138,
+        "solve_seconds": 0.10011529999999999,
+        "flux_seconds": 0.02937250000000007,
+        "controller_resets": 0,
+        "significant_negative_count": 0,
+        "iqr_seconds": 0.007039699999999982
+      },
+      {
+        "classification_seconds": 0.005589500000000002,
+        "nlu": 166,
+        "jacobian_seconds": 0.026822099999999995,
+        "clipping_count": 0,
+        "Net_1e-2": 0.030060342367314048,
+        "solve_only_seconds": 0.7012506000000001,
+        "F_1e-3": 0.002274740470919141,
+        "accepted_steps": 893,
+        "C_1e-5": 0.06507219460286615,
+        "lu_seconds": 0.22494570000000005,
+        "min_raw_output": 0.0,
+        "median_seconds": 0.7030652000000001,
+        "seconds": 0.7030652000000001,
+        "F_1e-5": 0.22747404709191407,
+        "Net_1e-3": 0.30060342367314047,
+        "nfev": 3630,
+        "projection_count": 0,
+        "njev": 111,
+        "rejected_steps": 19,
+        "C_1e-3": 0.0006507219460286615,
+        "split_coverage": 1.0,
+        "all_seconds": [
+          0.9067934000000001,
+          0.7030652000000001,
+          0.6671295,
+          0.6297361,
+          0.9036477
+        ],
+        "partition_seconds": 0.0009058,
+        "partition_switches": 2,
+        "repeats": 5,
+        "id": "PERSO-W3-Dense-1e-05",
+        "E_pool": 1.5954137316809277e-11,
+        "schur_setup_seconds": 0.0011762,
+        "solve_seconds": 0.1287395,
+        "flux_seconds": 0.036272700000000026,
+        "controller_resets": 0,
+        "significant_negative_count": 0,
+        "iqr_seconds": 0.2365182
+      },
+      {
+        "classification_seconds": 0.000151,
+        "nlu": 108,
+        "jacobian_seconds": 0.013831900000000001,
+        "clipping_count": 0,
+        "Net_1e-2": 0.05391516187744063,
+        "solve_only_seconds": 1.1639316000000002,
+        "F_1e-3": 0.0033072726347020743,
+        "accepted_steps": 426,
+        "C_1e-5": 0.19890777879955468,
+        "lu_seconds": 0.7274499999999999,
+        "min_raw_output": 0.0,
+        "median_seconds": 1.1659383,
+        "seconds": 1.1659383,
+        "F_1e-5": 0.3307272634702074,
+        "Net_1e-3": 0.5391516187744062,
+        "nfev": 1774,
+        "projection_count": 0,
+        "njev": 51,
+        "rejected_steps": 23,
+        "C_1e-3": 0.001989077787995547,
+        "split_coverage": 0.0,
+        "all_seconds": [
+          1.1659383,
+          1.0231417,
+          1.0376641,
+          1.1869883,
+          1.3087689
+        ],
+        "partition_seconds": 0.000436,
+        "partition_switches": 0,
+        "repeats": 5,
+        "id": "PERSO-W3-Unsplit-1e-03",
+        "E_pool": 3.424214557734561e-11,
+        "schur_setup_seconds": 0.0013777000000000001,
+        "solve_seconds": 0.2144836999999999,
+        "flux_seconds": 0.01987519999999998,
+        "controller_resets": 0,
+        "significant_negative_count": 0,
+        "iqr_seconds": 0.14932420000000013
+      },
+      {
+        "classification_seconds": 0.0014913,
+        "nlu": 66,
+        "jacobian_seconds": 0.005856200000000002,
+        "clipping_count": 0,
+        "Net_1e-2": 1.8506103385694563,
+        "solve_only_seconds": 0.20072790000000001,
+        "F_1e-3": 0.3849687517456685,
+        "accepted_steps": 246,
+        "C_1e-5": 10.04809810060737,
+        "lu_seconds": 0.11057360000000001,
+        "min_raw_output": 0.0,
+        "median_seconds": 0.2027799,
+        "seconds": 0.2027799,
+        "F_1e-5": 38.49687517456685,
+        "Net_1e-3": 18.506103385694562,
+        "nfev": 499,
+        "projection_count": 0,
+        "njev": 32,
+        "rejected_steps": 6,
+        "C_1e-3": 0.10048098100607371,
+        "split_coverage": 1.0,
+        "all_seconds": [
+          0.2027799,
+          0.2134514,
+          0.3461863,
+          0.1973707,
+          0.19806800000000002
+        ],
+        "partition_seconds": 0.0008820000000000002,
+        "partition_switches": 2,
+        "repeats": 5,
+        "id": "PERSO-W2-Dense-1e-04rtol",
+        "E_pool": 9.761586591133795e-11,
+        "schur_setup_seconds": 0.0012971,
+        "solve_seconds": 0.024907899999999997,
+        "flux_seconds": 0.0055074999999999924,
+        "controller_resets": 0,
+        "significant_negative_count": 0,
+        "iqr_seconds": 0.015383399999999992
+      },
+      {
+        "nlu": 56,
+        "clipping_count": 0,
+        "Net_1e-2": 0.03181288596118743,
+        "F_1e-3": 0.0059051444904770194,
+        "accepted_steps": 271,
+        "C_1e-5": 0.4273387623973758,
+        "min_raw_output": 0.0,
+        "median_seconds": 0.0667086,
+        "seconds": 0.0667086,
+        "retcode": "Success",
+        "F_1e-5": 0.5905144490477019,
+        "Net_1e-3": 0.31812885961187426,
+        "nfev": 509,
+        "projection_count": 0,
+        "njev": 1,
+        "rejected_steps": 1,
+        "C_1e-3": 0.004273387623973758,
+        "split_coverage": 0.0,
+        "all_seconds": [
+          0.0653471,
+          0.06957540000000001,
+          0.0667086,
+          0.0651539,
+          0.069348
+        ],
+        "partition_switches": 0,
+        "repeats": 5,
+        "id": "FBDF-KLU-1e-07",
+        "E_pool": 1.725608631680808e-11,
+        "controller_resets": 0,
+        "significant_negative_count": 0,
+        "iqr_seconds": 0.004000900000000002
+      },
+      {
+        "nlu": 58,
+        "clipping_count": 0,
+        "Net_1e-2": 0.014756445378796399,
+        "F_1e-3": 0.0005606701673034495,
+        "accepted_steps": 420,
+        "C_1e-5": 0.0560670167196794,
+        "min_raw_output": 0.0,
+        "median_seconds": 0.0928197,
+        "seconds": 0.0928197,
+        "retcode": "Success",
+        "F_1e-5": 0.05606701673034494,
+        "Net_1e-3": 0.14756445378796398,
+        "nfev": 818,
+        "projection_count": 0,
+        "njev": 1,
+        "rejected_steps": 1,
+        "C_1e-3": 0.0005606701671967939,
+        "split_coverage": 0.0,
+        "all_seconds": [
+          0.0928197,
+          0.09554470000000001,
+          0.0941921,
+          0.0911156,
+          0.0928076
+        ],
+        "partition_switches": 0,
+        "repeats": 5,
+        "id": "FBDF-KLU-1e-08",
+        "E_pool": 8.118954293589996e-11,
+        "controller_resets": 0,
+        "significant_negative_count": 0,
+        "iqr_seconds": 0.0013844999999999968
+      },
+      {
+        "nlu": 41,
+        "clipping_count": 0,
+        "Net_1e-2": 0.13212308162189107,
+        "F_1e-3": 0.012091358868964475,
+        "accepted_steps": 253,
+        "C_1e-5": 3.060845375296815,
+        "min_raw_output": 0.0,
+        "median_seconds": 0.043424500000000005,
+        "seconds": 0.043424500000000005,
+        "retcode": "Success",
+        "F_1e-5": 1.2091358868964475,
+        "Net_1e-3": 1.3212308162189106,
+        "nfev": 261,
+        "projection_count": 0,
+        "njev": 1,
+        "rejected_steps": 0,
+        "C_1e-3": 0.030608453752968154,
+        "split_coverage": 0.0,
+        "all_seconds": [
+          0.0442714,
+          0.043424500000000005,
+          0.039945100000000004,
+          0.0427316,
+          0.0443141
+        ],
+        "partition_switches": 0,
+        "repeats": 5,
+        "id": "QNDF-KLU-1e-07",
+        "E_pool": 9.237824047381158e-11,
+        "controller_resets": 0,
+        "significant_negative_count": 0,
+        "iqr_seconds": 0.0015398000000000009
+      },
+      {
+        "nlu": 49,
+        "clipping_count": 0,
+        "Net_1e-2": 0.014182330645890669,
+        "F_1e-3": 0.001601459554958776,
+        "accepted_steps": 382,
+        "C_1e-5": 0.44019733903640523,
+        "min_raw_output": 0.0,
+        "median_seconds": 0.0586312,
+        "seconds": 0.0586312,
+        "retcode": "Success",
+        "F_1e-5": 0.16014595549587757,
+        "Net_1e-3": 0.14182330645890667,
+        "nfev": 418,
+        "projection_count": 0,
+        "njev": 1,
+        "rejected_steps": 1,
+        "C_1e-3": 0.004401973390364053,
+        "split_coverage": 0.0,
+        "all_seconds": [
+          0.05757520000000001,
+          0.062314,
+          0.05835630000000001,
+          0.0586312,
+          0.0731035
+        ],
+        "partition_switches": 0,
+        "repeats": 5,
+        "id": "QNDF-KLU-1e-08",
+        "E_pool": 3.9076099127288704e-11,
+        "controller_resets": 0,
+        "significant_negative_count": 0,
+        "iqr_seconds": 0.0039576999999999946
+      },
+      {
+        "nlu": 96,
+        "clipping_count": 0,
+        "Net_1e-2": 0.34856867436346267,
+        "F_1e-3": 0.0063166248593755905,
+        "accepted_steps": 89,
+        "C_1e-5": 0.20506723782472358,
+        "min_raw_output": 0.0,
+        "median_seconds": 0.0942525,
+        "seconds": 0.0942525,
+        "retcode": "Success",
+        "F_1e-5": 0.6316624859375589,
+        "Net_1e-3": 3.4856867436346266,
+        "nfev": 859,
+        "projection_count": 0,
+        "njev": 89,
+        "rejected_steps": 7,
+        "C_1e-3": 0.002050672378247236,
+        "split_coverage": 0.0,
+        "all_seconds": [
+          0.0975449,
+          0.09295110000000001,
+          0.0942525,
+          0.09208480000000001,
+          0.0976134
+        ],
+        "partition_switches": 0,
+        "repeats": 5,
+        "id": "Rodas5P-KLU-1e-07",
+        "E_pool": 2.7691620090725117e-10,
+        "controller_resets": 0,
+        "significant_negative_count": 0,
+        "iqr_seconds": 0.004593799999999995
+      },
+      {
+        "nlu": 315,
+        "clipping_count": 0,
+        "Net_1e-2": 9611.413958288875,
+        "F_1e-3": 78.18850782101715,
+        "accepted_steps": 315,
+        "C_1e-5": 7700.838315671556,
+        "min_raw_output": 0.0,
+        "median_seconds": 0.2247223,
+        "seconds": 0.2247223,
+        "retcode": "Success",
+        "F_1e-5": 7818.850782101715,
+        "Net_1e-3": 96114.13958288873,
+        "nfev": 1799,
+        "projection_count": 0,
+        "njev": 222,
+        "rejected_steps": 0,
+        "C_1e-3": 77.00838315671557,
+        "split_coverage": 0.0,
+        "all_seconds": [
+          0.22302280000000002,
+          0.2247223,
+          0.2251775,
+          0.2207011,
+          0.22747810000000002
+        ],
+        "partition_switches": 0,
+        "repeats": 5,
+        "id": "ROS34PW2-KLU-1e-07",
+        "E_pool": 4.9676982145918634e-11,
+        "controller_resets": 0,
+        "significant_negative_count": 0,
+        "iqr_seconds": 0.0021546999999999816
+      }
+    ],
+    "dimensions": {
+      "n_rxns": 5239,
+      "n_times": 200,
+      "n_groups": 2666,
+      "n_states": 3003,
+      "n_net": 457,
+      "n_pools": 456
+    }
+  },
+  "kecoli_loader_verification": {
+    "negative_fractional_domain_error_guarded": true,
+    "max_fd_abs_err": 0.001219630241394043,
+    "max_complex_step_abs_err": 1.1920928955078125e-7,
+    "ode_jac_alloc_bytes": 0,
+    "rhs_y0_inf_norm": 659.9193278129569,
+    "ode_jac_vs_SG_max_abs_err": 0.0,
+    "J_nnz": 16588,
+    "flux_alloc_bytes": 0,
+    "ode_rhs_alloc_bytes": 0,
+    "flux_jac_alloc_bytes": 0,
+    "load_seconds": 0.011296500000000001,
+    "G_nnz": 7377,
+    "max_complex_step_rel_err": 4.720051473916153e-16,
+    "max_fd_rel_err": 7.054022921337832e-10,
+    "flux_y0_inf_norm": 9.53580891974614e6
+  },
+  "verification": {
+    "kecoli457_10pct_noise_immunity": {
+      "immunity_ratio": 1.0414679863415742e14,
+      "h": 0.0001,
+      "n_fast_active": 1126,
+      "PERSO_W3_schur_refine_0_rel_drift": 4.683753385137378e-17,
+      "n_pools": 456,
+      "species_space_state_update_rel_drift": 0.0048779792065395565
+    },
+    "order_verification": [
+      {
+        "final_slope": 1.9782691321827066,
+        "variant": "W2",
+        "errors": [
+          0.00021043334090737839,
+          5.574702763142267e-5,
+          1.4357413160005088e-5,
+          3.643827841729783e-6
+        ],
+        "steps": [
+          16,
+          32,
+          64,
+          128
+        ],
+        "slopes": [
+          1.9163965129807177,
+          1.9570990485211175,
+          1.9782691321827066
+        ],
+        "positivity_kernel": "auto"
+      },
+      {
+        "final_slope": 1.980773845718306,
+        "variant": "W2_Cayley",
+        "errors": [
+          0.00023577201037422465,
+          6.20137973308187e-5,
+          1.5915430033694807e-5,
+          4.032236861823775e-6
+        ],
+        "steps": [
+          16,
+          32,
+          64,
+          128
+        ],
+        "slopes": [
+          1.9267313204603422,
+          1.9621630946551207,
+          1.980773845718306
+        ],
+        "positivity_kernel": "auto"
+      },
+      {
+        "final_slope": 1.9803394268733057,
+        "variant": "W2SA",
+        "errors": [
+          0.0002445841239566687,
+          6.445410556929822e-5,
+          1.6553553053503807e-5,
+          4.1951708850667956e-6
+        ],
+        "steps": [
+          16,
+          32,
+          64,
+          128
+        ],
+        "slopes": [
+          1.9239865982698703,
+          1.9611313474330907,
+          1.9803394268733057
+        ],
+        "positivity_kernel": "auto"
+      },
+      {
+        "final_slope": 2.9770501323528236,
+        "variant": "W3",
+        "errors": [
+          1.2000034896462217e-5,
+          1.5993825777366172e-6,
+          2.0640620628469466e-7,
+          2.6214486996178236e-8
+        ],
+        "steps": [
+          16,
+          32,
+          64,
+          128
+        ],
+        "slopes": [
+          2.9074516184822996,
+          2.9539568217254915,
+          2.9770501323528236
+        ],
+        "positivity_kernel": "auto"
+      },
+      {
+        "final_slope": 1.9820426339301989,
+        "variant": "W3",
+        "errors": [
+          0.0003259788898187191,
+          8.55290138702778e-5,
+          2.191580490828277e-5,
+          5.5475744621491955e-6
+        ],
+        "steps": [
+          16,
+          32,
+          64,
+          128
+        ],
+        "slopes": [
+          1.9302927282212876,
+          1.9644422400278923,
+          1.9820426339301989
+        ],
+        "positivity_kernel": "sigma2"
+      },
+      {
+        "final_slope": 2.9753270147783786,
+        "variant": "W3",
+        "errors": [
+          8.445549113061561e-6,
+          1.127856133681803e-6,
+          1.458297131314664e-7,
+          1.8543142813123758e-8
+        ],
+        "steps": [
+          16,
+          32,
+          64,
+          128
+        ],
+        "slopes": [
+          2.9046081741382626,
+          2.9512264460617654,
+          2.9753270147783786
+        ],
+        "positivity_kernel": "none"
+      },
+      {
+        "final_slope": 2.001396598593658,
+        "variant": "W2",
+        "errors": [
+          0.00018445254583853313,
+          4.592765897914815e-5,
+          1.1459409713640107e-5,
+          2.862080454583588e-6
+        ],
+        "steps": [
+          16,
+          32,
+          64,
+          128
+        ],
+        "slopes": [
+          2.0058145478259384,
+          2.002830517244501,
+          2.001396598593658
+        ],
+        "positivity_kernel": "none"
+      }
+    ]
+  }
+}
