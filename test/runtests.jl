@@ -222,6 +222,11 @@ function _synthetic_300_state_40_pool_network()
     return sys_an, sys_cs, pools
 end
 
+function _measure_step_stage_pullback_alloc(solver, y, w0, h, part, fac, G_F, lu_h, st)
+    PERSO._step_stage_pullback!(solver, y, w0, h, part, fac, G_F, lu_h, st)
+    return @allocated PERSO._step_stage_pullback!(solver, y, w0, h, part, fac, G_F, lu_h, st)
+end
+
 # ---------------------------------------------------------------------------
 # Test Suite
 # ---------------------------------------------------------------------------
@@ -719,8 +724,7 @@ end
         PERSO._eval_flux!(sol_d.ws.w0, sol_d, y_d, st_d)
         G_F_d, J_F_d = PERSO._eval_active_grad(sol_d, part_d, y_d, G_d)
         fac_d = PERSO._factor_active(sol_d, J_F_d, G_F_d, part_d, 1e-3)
-        PERSO._step_stage_pullback!(sol_d, y_d, sol_d.ws.w0, 1e-3, part_d, fac_d, G_F_d, 1e-3, st_d)
-        alloc_d = @allocated PERSO._step_stage_pullback!(sol_d, y_d, sol_d.ws.w0, 1e-3, part_d, fac_d, G_F_d, 1e-3, st_d)
+        alloc_d = _measure_step_stage_pullback_alloc(sol_d, y_d, sol_d.ws.w0, 1e-3, part_d, fac_d, G_F_d, 1e-3, st_d)
         @test alloc_d == 0
 
         for sm in (:dense, :sparse)
@@ -733,8 +737,7 @@ end
             PERSO._eval_flux!(sol_s.ws.w0, sol_s, y_s, st_s)
             G_F_s, J_F_s = PERSO._eval_active_grad(sol_s, part_s, y_s, G_s)
             fac_s = PERSO._factor_active(sol_s, J_F_s, G_F_s, part_s, 1e-4)
-            PERSO._step_stage_pullback!(sol_s, y_s, sol_s.ws.w0, 1e-4, part_s, fac_s, G_F_s, 1e-4, st_s)
-            alloc_s = @allocated PERSO._step_stage_pullback!(sol_s, y_s, sol_s.ws.w0, 1e-4, part_s, fac_s, G_F_s, 1e-4, st_s)
+            alloc_s = _measure_step_stage_pullback_alloc(sol_s, y_s, sol_s.ws.w0, 1e-4, part_s, fac_s, G_F_s, 1e-4, st_s)
             @test alloc_s == 0
         end
 
