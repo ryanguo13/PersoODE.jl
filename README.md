@@ -1,10 +1,14 @@
-# PERSO.jl
+# PersoODE.jl
 
-[![CI](https://github.com/ryanguo13/PERSO.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/ryanguo13/PERSO.jl/actions/workflows/CI.yml)
+[![CI](https://github.com/ryanguo13/PersoODE.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/ryanguo13/PersoODE.jl/actions/workflows/CI.yml)
+[![Docs | stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://ryanguo13.github.io/PersoODE.jl/stable/)
+[![Docs | dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://ryanguo13.github.io/PersoODE.jl/dev/)
+[![codecov](https://codecov.io/gh/ryanguo13/PersoODE.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/ryanguo13/PersoODE.jl)
+[![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 
 **Push-Through Extent-Resolvent Stoichiometric Operator (`PERSO`)** — a single-step, history-free, positivity-preserving fast–slow Rosenbrock-W solver for stiff autonomous metabolic and reaction-network ODEs $\dot{y} = S\,w(y)$ in Julia.
 
-## Mathematical & Structural Properties
+## Mathematical & Structural Guarantees
 
 1. **Woodbury Push-Through Extent-Pullback Resolvent:**
    - Dynamically partitions reaction groups into fast ($F$) and slow ($S$) modes via `FastGroupScreen` without any multistep history or controller resets (`controller_resets == 0`).
@@ -16,28 +20,34 @@
 3. **Zero-Allocation Hot Paths:**
    - Preallocated `PERSOWorkspace`, cached `PartitionEntry` buffers, in-place `InPlaceFluxJacobian` updates, and zero-allocation `StructuralBlockSchur` solves.
 
-## Installation & Environment
+## Installation
 
-`PERSO.jl` depends only on Julia standard libraries (`LinearAlgebra`, `Printf`, `SparseArrays`) and targets Julia `>= 1.10`.
+`PersoODE.jl` targets Julia `>= 1.10`, depends only on `CommonSolve.jl` plus Julia standard libraries (`LinearAlgebra`, `Printf`, `SparseArrays`), and integrates cleanly alongside `DifferentialEquations.jl` via `CommonSolve.solve` / `CommonSolve.solve!`.
 
-Install directly from GitHub using `Pkg`:
+Install from the Julia General registry (once registered):
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/ryanguo13/PERSO.jl")
+Pkg.add("PersoODE")
+```
+
+Or install directly from GitHub:
+```julia
+using Pkg
+Pkg.add(url = "https://github.com/ryanguo13/PersoODE.jl")
 ```
 
 For local development or running the test suite:
 ```julia
 using Pkg
-Pkg.develop(path = "/path/to/PERSO.jl")
-Pkg.test("PERSO")
+Pkg.develop(path = "/path/to/PersoODE.jl")
+Pkg.test("PersoODE")
 ```
 
 ## Quickstart Example
 
 ```julia
 using SparseArrays
-using PERSO
+using PersoODE
 
 # Stiff reversible enzyme-binding + catalysis network (B0b):
 #   R1: E + S -> ES  (fast)
@@ -91,35 +101,18 @@ Available variants in `PERSOConfig(variant = ...)`:
 - `:W2SA` — 3-stage stiffly accurate W2 with L-stable embedded error estimator and non-negative weights.
 - `:W3` — 4-stage stiffly accurate L-stable 3rd-order `ROS34PW2` with stage-consistent degree-2 dense output.
 
-## Verification & Headline Benchmarks
+## Benchmark Highlights & Reproducibility
 
-Run the full verification and benchmark suite (from the default Julia environment with `DifferentialEquations` installed):
-```powershell
-julia benchmarks/bench_perso.jl
+Verified highlights (Julia `1.13.4`, single-threaded BLAS, 1 warmup + 5 interleaved repeats; full tables and methodology on the [Documentation Benchmarks page](https://ryanguo13.github.io/PersoODE.jl/dev/benchmarks/)):
+
+- **`k-ecoli457` (`3,003` states, `5,239` reactions, `456` enzyme pools):** `0 B` allocated per call for `flux!`, `InPlaceFluxJacobian`, `ode_rhs!`, and `ode_jac!`. `PERSO-W3-Dense-1e-03` runs in `0.5449 s` (`2.51×` faster than Python `PERSO` at `1.3692 s`, `1.80×` faster than unsplit `PERSO-W3-Unsplit` at `0.9794 s`), and `PERSO-W3-Dense-1e-05` achieves `C_1e-5 = 0.0651`, `E_pool = 1.60e-11`, and `0` resets while avoiding `ROS34PW2-KLU`'s `C_1e-3 = 77.01` blowup.
+- **Empirical W-Method Orders:** `1.978` (`W2`), `1.981` (`W2_Cayley`), `1.980` (`W2SA`), and `2.977` (`W3` with $\sigma_3$), degrading to `1.982` when `W3` is intentionally paired with mismatched $\sigma_2$.
+- **10% Linear-Solver Noise Immunity (`k-ecoli457`, `schur_refine_steps = 0`):** `4.68e-17` relative drift across all `456` enzyme pools vs `4.88e-3` in direct species-space updates (`1.04e14×` immunity ratio), with `clipping_count == 0` and `projection_count == 0`.
+- **External Multi-Domain Suite (6 SBML + `POLLU` models, `n = 20..103`):** Non-negative `:W2`/`:W2SA` integrate all 6 models directly from raw `y0` with `neg = 0` and `E_pool <= 5.37e-15` (where `FBDF`/`QNDF`/`Rodas5P` hit `8–110` significant negatives on `BIOMD0000000335`), and `:W3` with trace initialization succeeds across all 6 models with `1.64e-17`–`6.27e-17` noise-test pool drift (`10^8×`–`10^14×` immunity).
+- **Large-Scale Signaling Networks (5 SBML/BioNetGen models up to `fceri_gamma2` `n = 3,744, m = 58,276`):** `StructuralBlockSchur` achieves up to `88.7%` vertex elimination (`BIOMD0000000205`), `W3-Sparse` delivers an `11.4×` splitting speedup on `egfr_net` (`47.8 ms`, beating `Rodas5P` and `ROS34PW2`), and `W3-Sparse` completes `fceri_gamma2` in `28.56 s` (`E_pool = 1.60e-15`, `neg = 0`, faster than `Rodas5P` at `39.93 s` and `ROS34PW2` at `72.58 s`).
+
+To keep `main` lightweight for `Pkg.add`, benchmark scripts, model fixtures, and raw JSON reports live on the `benchmarks` branch:
+```bash
+git fetch origin benchmarks
+git checkout benchmarks
 ```
-
-Verified highlights from [benchmarks/BENCHMARK_REPORT.md](benchmarks/BENCHMARK_REPORT.md) and [benchmarks/results_julia.json](benchmarks/results_julia.json) (Julia `1.13.4`, single-threaded BLAS, 1 warmup + 5 interleaved repeats):
-
-- **Zero-Allocation `k-ecoli457` (`3003` states, `5239` reactions, `456` enzyme pools):** `0` bytes allocated per call for `flux!`, `InPlaceFluxJacobian`, `ode_rhs!`, and `ode_jac!`; complex-step Jacobian max absolute error `1.19e-7` (relative `4.72e-16`).
-- **Empirical W-Method Orders:** `1.978` (`W2`), `1.981` (`W2_Cayley`), `1.980` (`W2SA`), `2.977` (`W3` with $\sigma_3$), degrading to `1.982` when `W3` is intentionally paired with mismatched $\sigma_2$.
-- **10% Linear-Solver Noise Immunity (`k-ecoli457`, `schur_refine_steps = 0`):** `4.68e-17` relative drift across all `456` enzyme pools vs `4.88e-3` in direct species-space updates (`1.04e14x` immunity ratio).
-- **Canonical Stiff & Positivity Suite (`B0a` ratio `1e6`, `B0b`, `Robertson [0, 10^4]`):** Strictly positive trajectories (`clipping_count = 0`, `projection_count = 0`) and machine-precision invariant conservation (`<= 1.33e-15`) even under `h = 100.0` macro-steps where unthrottled `W2` reaches `-12.86` (`B0b`) and `-7.03e9` (`Robertson`).
-- **`k-ecoli457` Full-Trajectory Performance (`t in [0, 1e-4]`):**
-  - `PERSO-W3-Dense-1e-03`: **`0.5449 s`** (`736` acc, `C_1e-5 = 0.1468`, `Net_1e-3 = 0.5392`, `E_pool = 4.20e-11`, `0` resets) — **`2.51x` faster** than Python `PERSO` (`1.3692 s`) and **`1.80x` faster** than unsplit `PERSO-W3-Unsplit-1e-03` (`0.9794 s`).
-  - `PERSO-W3-Dense-1e-05`: **`0.6683 s`** (`893` acc, `C_1e-5 = 0.0651`, `Net_1e-3 = 0.3006`, `E_pool = 1.60e-11`, `0` resets) — **`2.33x` faster** than Python `PERSO` (`1.5548 s`).
-  - vs `OrdinaryDiffEq` (`KLUFactorization`, zero-alloc sparse `J = S * G`): `QNDF-KLU-1e-08` (`0.0560 s`) and `FBDF-KLU-1e-08` (`0.0897 s`) remain faster than single-step `PERSO-W3` via higher-order multistep reuse (`1` Jacobian, `49–58` LUs vs `94–111` Jacobians, `143–166` LUs), whereas `PERSO-W3` avoids `ROS34PW2-KLU-1e-07`'s `C_1e-3 = 77.01` blowup and `Rodas5P-KLU-1e-07`'s `Net_1e-3 = 3.4857` loss.
-
-## External Multi-Domain Benchmark Suite (6 Downloaded Models)
-
-Six external public stiff models (BioModels SBML + SciMLBenchmarks `POLLU`) are downloaded with SHA-256 provenance under `benchmarks/models/` and compiled into zero-allocation (`0 B`) Julia adapters (`benchmarks/bench_external_models.jl`, full report in [benchmarks/EXTERNAL_MODELS_REPORT.md](benchmarks/EXTERNAL_MODELS_REPORT.md)):
-
-| Model | Domain | `n / m / Pools` | `10%` Noise `E_pool` (Immunity) | `PERSO-W2SA` (`raw y0`) | `PERSO-W3` (`rtol=1e-4`) | Baseline Observations (`OrdinaryDiffEq`) |
-|---|---|---|---|---|---|---|
-| `BIOMD0000000061` | Yeast Glycolysis | `22 / 24 / 2` | `1.64e-17` (`4.80e8×`) | `7.54 ms`, `E_pool=1.20e-15` | `3.17 ms` (`raw`), `E_pool=4.62e-16` | `QNDF` `0.97 ms`, `FBDF` `E_pool=1.94e-9` |
-| `BIOMD0000000070` | Human Erythrocyte | `40 / 38 / 7` | `2.64e-17` (`7.14e14×`) | `3.91 ms`, `E_pool=6.53e-16` | `2.21 ms` (`trace`), `E_pool=3.61e-16` | `ROS34PW2-1e-05`: `min=-9.14e-2` (`6` neg); `FBDF` `E_pool=1.20e-6` |
-| `BIOMD0000000335` | Blood Coagulation | `34 / 31 / 10` | `6.27e-17` (`6.86e8×`) | `38.45 ms`, `neg=0`, `E_pool=5.10e-15` | `27.25 ms` (`trace`), `neg=0` | `FBDF`/`QNDF`/`Rodas5P` hit `8–110` significant negatives |
-| `BIOMD0000000049` | EGF/NGF-MAPK | `94 / 150 / 18` | `5.66e-17` (`2.38e14×`) | `40.09 ms`, `err=2.86e-4`, `E_pool=3.04e-15` | `196.35 ms` (`trace`), `E_pool=2.09e-15` | `FBDF` `2.71 ms`, `E_pool=4.63e-7` |
-| `BIOMD0000000667` | EGFR-MAPK | `103 / 148 / 8` | `5.50e-17` (`3.91e9×`) | `128.49 ms`, `err=4.21e-4`, `E_pool=2.79e-15` | `44.96 ms` (`trace`), `E_pool=2.81e-15` | `FBDF` `3.85 ms`; `Rodas5P`/`ROS34PW2` slightly `< 0` |
-| `POLLU` | Atmospheric Chem | `20 / 25 / 3` | `3.84e-17` (`5.59e12×`) | `4.17 ms`, `err=1.99e-4`, `E_pool=2.05e-15` | `1.46 ms` (`trace`), `E_pool=1.31e-15` | `QNDF` `0.94 ms`; `FBDF` `E_pool=7.24e-7` |
-
-*(Honest trade-off: `W2` and `W2SA` have non-negative tableau weights and integrate all 6 models directly from raw `y0` with `neg = 0`, whereas 4-stage `W3` (`ROS34PW2`) has negative $A_{32}$ and requires trace initialization `max.(y0, 1e-18 .* scale)` when `y0` contains exact zeros.)*

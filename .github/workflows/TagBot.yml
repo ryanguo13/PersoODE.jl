@@ -1,0 +1,23 @@
+name: TagBot
+
+on:
+  issues:
+    types:
+      - opened
+      - edited
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  TagBot:
+    if: github.event_name != 'issues' || github.event.issue.user.login == 'JuliaTagBot'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: JuliaRegistries/TagBot@v1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          ssh: ${{ secrets.DOCUMENTER_KEY }}

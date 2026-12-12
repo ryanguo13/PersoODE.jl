@@ -1,8 +1,22 @@
 using Test
+using Aqua
 using LinearAlgebra
 using SparseArrays
 using Random
-using PERSO
+using PersoODE
+using PersoODE: PERSOTableau,
+                make_perso_tableau,
+                sigma_rational,
+                rational_positivity_scale,
+                cancellation_safe_add!,
+                build_stoichiometric_components,
+                FastGroupScreen,
+                StructuralBlockSchur,
+                SchurDescriptor,
+                SchurFactor,
+                build_structural_separator,
+                build_desc,
+                factor_schur
 
 # ---------------------------------------------------------------------------
 # Shared test helpers (self-contained, no external dependencies)
@@ -80,18 +94,18 @@ function _species_diagonal_patankar_step(S::AbstractMatrix{Float64}, flux!, y::V
     return (y .+ h .* prod) ./ (1.0 .+ h .* dest ./ y_safe)
 end
 
-function _synthetic_300_state_40_pool_network()
+function _synthetic_multi_pool_network(; n_pools::Int = 40)
     offsets = Int[]
     sizes = Int[]
     cur = 1
-    for k in 1:40
-        sz = k <= 20 ? 7 : 8
+    half = n_pools ÷ 2
+    for k in 1:n_pools
+        sz = k <= half ? 7 : 8
         push!(offsets, cur)
         push!(sizes, sz)
         cur += sz
     end
     n_states = cur - 1
-    @assert n_states == 300
 
     S_rows = Int[]
     S_cols = Int[]
@@ -108,7 +122,7 @@ function _synthetic_300_state_40_pool_network()
     y0 = zeros(Float64, n_states)
 
     rxn_idx = 0
-    for k in 1:40
+    for k in 1:n_pools
         off = offsets[k]
         sz = sizes[k]
         E = off
@@ -166,8 +180,8 @@ function _synthetic_300_state_40_pool_network()
         push!(rxn_kind, 2); push!(rxn_s1, s_last); push!(rxn_s2, 0); push!(rxn_rate, 0.3)
     end
 
-    # Slow cross-module metabolite coupling (leaves all 40 enzyme pools exact)
-    for k in 1:39
+    # Slow cross-module metabolite coupling (leaves all enzyme pools exact)
+    for k in 1:(n_pools - 1)
         m2a = offsets[k] + 3
         m2b = offsets[k + 1] + 3
         rxn_idx += 1
@@ -179,7 +193,7 @@ function _synthetic_300_state_40_pool_network()
 
     n_rxns = rxn_idx
     S = sparse(S_rows, S_cols, S_vals, n_states, n_rxns)
-    pools = sparse(pool_rows, pool_cols, pool_vals, 40, n_states)
+    pools = sparse(pool_rows, pool_cols, pool_vals, n_pools, n_states)
 
     dep_r = Int[]
     dep_c = Int[]
@@ -222,16 +236,26 @@ function _synthetic_300_state_40_pool_network()
     return sys_an, sys_cs, pools
 end
 
+_synthetic_300_state_40_pool_network() = _synthetic_multi_pool_network(; n_pools = 40)
+
 function _measure_step_stage_pullback_alloc(solver, y, w0, h, part, fac, G_F, lu_h, st)
-    PERSO._step_stage_pullback!(solver, y, w0, h, part, fac, G_F, lu_h, st)
-    return @allocated PERSO._step_stage_pullback!(solver, y, w0, h, part, fac, G_F, lu_h, st)
+    PersoODE._step_stage_pullback!(solver, y, w0, h, part, fac, G_F, lu_h, st)
+    return @allocated PersoODE._step_stage_pullback!(solver, y, w0, h, part, fac, G_F, lu_h, st)
 end
 
 # ---------------------------------------------------------------------------
 # Test Suite
 # ---------------------------------------------------------------------------
 
-@testset "PERSO.jl Verification & Structural Proof-Match" begin
+@testset "PersoODE.jl Verification & Structural Proof-Match" begin
+
+    @testset "0. Aqua.jl Package Quality Assurance" begin
+        Aqua.test_all(PersoODE)
+        @test parentmodule(solve) !== PersoODE
+        @test nameof(parentmodule(solve)) === :CommonSolve
+        @test parentmodule(solve!) !== PersoODE
+        @test nameof(parentmodule(solve!)) === :CommonSolve
+    end
 
     @testset "1. Rational Positivity Kernel & Cancellation-Safe Addition" begin
         for p in (2, 3)
@@ -510,8 +534,8 @@ end
 
         # Contrast: naive species-space update corrupts dual-pool invariants
         part = last_solver.part_cache[[1]]
-        G_act, J_act = PERSO._eval_active_grad(last_solver, part, y_int)
-        fac = PERSO._factor_active(last_solver, J_act, G_act, part, 0.05)
+        G_act, J_act = PersoODE._eval_active_grad(last_solver, part, y_int)
+        fac = PersoODE._factor_active(last_solver, J_act, G_act, part, 0.05)
         w0 = zeros(3)
         b0b_sys.flux!(w0, y_int)
         r_act = part.S_act_all * (0.05 * w0)
@@ -536,8 +560,8 @@ end
             @test perso_err < 1e-13
 
             part300 = first(values(sol300.part_cache))
-            G_300, J_300 = PERSO._eval_active_grad(sol300, part300, sys300.y0)
-            fac300 = PERSO._factor_active(sol300, J_300, G_300, part300, 1e-4)
+            G_300, J_300 = PersoODE._eval_active_grad(sol300, part300, sys300.y0)
+            fac300 = PersoODE._factor_active(sol300, J_300, G_300, part300, 1e-4)
             w0_300 = zeros(size(sys300.S, 2))
             sys300.flux!(w0_300, sys300.y0)
             r_300 = part300.S_act_all * (1e-4 * w0_300)
@@ -713,30 +737,30 @@ end
         @test abs(sol_open.stats.ledger_residual) < 1e-4
         @test sol_open.stats.ledger_quadrature_difference < 1e-12
 
-        # 7c. Zero-allocation hot path: PERSO._step_stage_pullback! allocates 0 bytes after warmup
+        # 7c. Zero-allocation hot path: PersoODE._step_stage_pullback! allocates 0 bytes after warmup
         b0b_int, _ = _b0b_stiff_system(y0 = [0.2, 1.3, 0.05, 0.1])
         sol_d = PERSOSolver(b0b_int, ones(4), PERSOConfig(variant = :W3))
         y_d = copy(b0b_int.y0)
-        _, G_d = PERSO.evaluate!(sol_d.ws.kap, sol_d.screen, y_d; need_kappa = true)
-        PERSO._select_partition!(sol_d.ws.fg, sol_d, sol_d.ws.kap, 1e-3, Int[])
-        part_d, _ = PERSO._build_partition!(sol_d, sol_d.ws.fg)
+        _, G_d = PersoODE.evaluate!(sol_d.ws.kap, sol_d.screen, y_d; need_kappa = true)
+        PersoODE._select_partition!(sol_d.ws.fg, sol_d, sol_d.ws.kap, 1e-3, Int[])
+        part_d, _ = PersoODE._build_partition!(sol_d, sol_d.ws.fg)
         st_d = PERSOStats(:W3, 3, 1e-4, :auto, 3, :dense, 0.0, 0.05)
-        PERSO._eval_flux!(sol_d.ws.w0, sol_d, y_d, st_d)
-        G_F_d, J_F_d = PERSO._eval_active_grad(sol_d, part_d, y_d, G_d)
-        fac_d = PERSO._factor_active(sol_d, J_F_d, G_F_d, part_d, 1e-3)
+        PersoODE._eval_flux!(sol_d.ws.w0, sol_d, y_d, st_d)
+        G_F_d, J_F_d = PersoODE._eval_active_grad(sol_d, part_d, y_d, G_d)
+        fac_d = PersoODE._factor_active(sol_d, J_F_d, G_F_d, part_d, 1e-3)
         alloc_d = _measure_step_stage_pullback_alloc(sol_d, y_d, sol_d.ws.w0, 1e-3, part_d, fac_d, G_F_d, 1e-3, st_d)
         @test alloc_d == 0
 
         for sm in (:dense, :sparse)
             sol_s = PERSOSolver(sys300_an, ones(300), PERSOConfig(variant = :W3, schur_mode = sm, schur_refine_steps = 0))
             y_s = copy(sys300_an.y0)
-            _, G_s = PERSO.evaluate!(sol_s.ws.kap, sol_s.screen, y_s; need_kappa = true)
-            PERSO._select_partition!(sol_s.ws.fg, sol_s, sol_s.ws.kap, 1e-4, Int[])
-            part_s, _ = PERSO._build_partition!(sol_s, sol_s.ws.fg)
+            _, G_s = PersoODE.evaluate!(sol_s.ws.kap, sol_s.screen, y_s; need_kappa = true)
+            PersoODE._select_partition!(sol_s.ws.fg, sol_s, sol_s.ws.kap, 1e-4, Int[])
+            part_s, _ = PersoODE._build_partition!(sol_s, sol_s.ws.fg)
             st_s = PERSOStats(:W3, 3, 1e-4, :auto, 3, sm, 0.0, 0.05)
-            PERSO._eval_flux!(sol_s.ws.w0, sol_s, y_s, st_s)
-            G_F_s, J_F_s = PERSO._eval_active_grad(sol_s, part_s, y_s, G_s)
-            fac_s = PERSO._factor_active(sol_s, J_F_s, G_F_s, part_s, 1e-4)
+            PersoODE._eval_flux!(sol_s.ws.w0, sol_s, y_s, st_s)
+            G_F_s, J_F_s = PersoODE._eval_active_grad(sol_s, part_s, y_s, G_s)
+            fac_s = PersoODE._factor_active(sol_s, J_F_s, G_F_s, part_s, 1e-4)
             alloc_s = _measure_step_stage_pullback_alloc(sol_s, y_s, sol_s.ws.w0, 1e-4, part_s, fac_s, G_F_s, 1e-4, st_s)
             @test alloc_s == 0
         end
@@ -757,5 +781,75 @@ end
         @test sol_tiny.stats.clipping_count == 0
         @test sol_tiny.stats.projection_count == 0
         @test all(sol_tiny.u .>= 0.0)
+    end
+
+    @testset "8. Large-Scale Sparse Network Verification (600 states, 80 pools)" begin
+        sys600, _, pools600 = _synthetic_multi_pool_network(; n_pools = 80)
+        @test size(sys600.S, 1) == 600
+        @test size(pools600, 1) == 80
+
+        # 8a. Sparse vs dense Schur exactness and hot-path 0 B allocation
+        sol_d = PERSOSolver(sys600, ones(600), PERSOConfig(variant = :W3, schur_mode = :dense, schur_refine_steps = 0); pools = pools600)
+        sol_s = PERSOSolver(sys600, ones(600), PERSOConfig(variant = :W3, schur_mode = :sparse, schur_refine_steps = 0); pools = pools600)
+
+        y600 = copy(sys600.y0)
+        _, G_s = PersoODE.evaluate!(sol_s.ws.kap, sol_s.screen, y600; need_kappa = true)
+        part_s, _ = PersoODE._build_partition!(sol_s, [1, 2])
+        @test part_s.desc !== nothing
+        @test part_s.desc.n_E > 0
+        @test part_s.desc.n_M > 0
+
+        G_F_s, J_F_s = PersoODE._eval_active_grad(sol_s, part_s, y600, G_s)
+        fac_s = PersoODE._factor_active(sol_s, J_F_s, G_F_s, part_s, 1e-4)
+        @test fac_s.W_E === nothing
+        @test fac_s.W_E_sparse !== nothing
+
+        _, G_d = PersoODE.evaluate!(sol_d.ws.kap, sol_d.screen, y600; need_kappa = true)
+        part_d, _ = PersoODE._build_partition!(sol_d, [1, 2])
+        G_F_d, J_F_d = PersoODE._eval_active_grad(sol_d, part_d, y600, G_d)
+        fac_d = PersoODE._factor_active(sol_d, J_F_d, G_F_d, part_d, 1e-4)
+
+        rhs_600 = sin.(collect(1.0:length(part_s.f_active)))
+        dx_s = PersoODE.solve(fac_s, rhs_600)
+        dx_d = PersoODE.solve(fac_d, rhs_600)
+        @test maximum(abs.(dx_s .- dx_d)) < 1e-11
+
+        st_d = PERSOStats(:W3, 3, 1e-4, :auto, 3, :dense, 0.0, 0.05)
+        st_s = PERSOStats(:W3, 3, 1e-4, :auto, 3, :sparse, 0.0, 0.05)
+        PersoODE._eval_flux!(sol_d.ws.w0, sol_d, y600, st_d)
+        PersoODE._eval_flux!(sol_s.ws.w0, sol_s, y600, st_s)
+        @test _measure_step_stage_pullback_alloc(sol_d, y600, sol_d.ws.w0, 1e-4, part_d, fac_d, G_F_d, 1e-4, st_d) == 0
+        @test _measure_step_stage_pullback_alloc(sol_s, y600, sol_s.ws.w0, 1e-4, part_s, fac_s, G_F_s, 1e-4, st_s) == 0
+
+        # 8b. 10% linear-solver noise immunity across all 80 enzyme pools in :sparse mode
+        rng600 = MersenneTwister(2026)
+        hook600 = (z, _r, _f) -> z .* (1.0 .+ 0.10 .* randn(rng600, length(z)))
+        sol_noisy = PERSOSolver(
+            sys600, ones(600),
+            PERSOConfig(variant = :W3, schur_mode = :sparse, schur_refine_steps = 0);
+            pools = pools600, linear_solver_hook = hook600,
+        )
+        y_n, _ = step_fixed(sol_noisy, sys600.y0, 1e-3)
+        pool_denom = maximum(abs, pools600 * sys600.y0)
+        @test maximum(abs, pools600 * (y_n .- sys600.y0)) / pool_denom < 1e-13
+
+        # 8c. Full adaptive W2SA and W3 (:sparse) integration positivity and pool conservation
+        t_grid = [0.0, 1e-4, 1e-2, 0.1, 0.5]
+        sol_w2sa = solve(
+            PERSOSolver(sys600, ones(600), PERSOConfig(variant = :W2SA, rtol = 1e-4, schur_mode = :sparse); pools = pools600),
+            t_grid,
+        )
+        sol_w3 = solve(
+            PERSOSolver(sys600, ones(600), PERSOConfig(variant = :W3, rtol = 1e-4, schur_mode = :sparse); pools = pools600),
+            t_grid,
+        )
+        for s in (sol_w2sa, sol_w3)
+            @test s.stats.status == :success
+            @test s.stats.min_output > 0.0
+            @test s.stats.clipping_count == 0
+            @test s.stats.projection_count == 0
+            @test s.stats.max_committed_pool_error < 1e-13
+        end
+        @test maximum(abs.(sol_w2sa.u .- sol_w3.u)) < 1e-3
     end
 end

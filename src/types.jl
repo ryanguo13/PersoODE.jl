@@ -1,4 +1,4 @@
-"""Core data structures, configurations, statistics, and exception types for PERSO.jl."""
+"""Core data structures, configurations, statistics, and exception types for PersoODE.jl."""
 
 const PartitionRecord = NamedTuple{
     (:time, :h, :groups, :is_split, :changed),

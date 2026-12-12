@@ -1,4 +1,4 @@
-"""Structural vertex-separator block-diagonal Schur elimination for PERSO.jl."""
+"""Structural vertex-separator block-diagonal Schur elimination for PersoODE.jl."""
 
 function _peel_oversized_components!(
     n_states::Int,
@@ -284,6 +284,7 @@ mutable struct SchurFactor
     inv_buckets::Vector{SchurInvBucket}
     A_ME::Union{Nothing, SparseMatrixCSC{Float64, Int}}
     W_E::Union{Nothing, Matrix{Float64}}
+    W_E_sparse::Union{Nothing, SparseMatrixCSC{Float64, Int}}
     schur_mode::Symbol
     schur_dense::Union{Nothing, LU{Float64, Matrix{Float64}, Vector{Int}}}
     schur_sparse::Union{Nothing, SparseArrays.UMFPACK.UmfpackLU{Float64, Int}}
@@ -544,7 +545,7 @@ function factor_schur(
 
     if n_act == 0
         return SchurFactor(
-            0, 0, 0, desc.perm, SchurInvBucket[], nothing, nothing,
+            0, 0, 0, desc.perm, SchurInvBucket[], nothing, nothing, nothing,
             bs.schur_mode, nothing, nothing, alpha, c_bdf,
             nothing, nothing, nothing, bs.refine_tol, bs.max_refine_steps,
             Float64[], Float64[], Float64[], Float64[], Float64[],
@@ -669,7 +670,7 @@ function factor_schur(
 
     if n_M == 0
         return SchurFactor(
-            n_act, 0, n_E, perm, inv_buckets, nothing, nothing,
+            n_act, 0, n_E, perm, inv_buckets, nothing, nothing, nothing,
             bs.schur_mode, nothing, nothing, alpha, c_bdf,
             nothing, nothing, nothing, bs.refine_tol, bs.max_refine_steps,
             Vector{Float64}(undef, n_act),
@@ -681,70 +682,71 @@ function factor_schur(
         )
     end
 
-    A_MM = zeros(Float64, n_M, n_M)
-    @inbounds for i in 1:n_M
-        A_MM[i, i] = alpha
-    end
-
-    if n_E > 0
-        A_EM = zeros(Float64, n_E, n_M)
-        @inbounds for mc in 1:n_M
-            col = perm[mc]
-            for p in J_colptr[col]:(J_colptr[col + 1] - 1)
-                pr = inv_perm[J_rowval[p]]
-                v = -c_bdf * J_nzval[p]
-                if pr <= n_M
-                    A_MM[pr, mc] += v
-                else
-                    A_EM[pr - n_M, mc] += v
-                end
-            end
-        end
-
-        W_E = Matrix{Float64}(undef, n_E, n_M)
-        for ib in inv_buckets
-            if ib.s == 1
-                inv_1x1 = ib.inv_1x1
-                e0 = ib.e0
-                @inbounds for j in 1:n_M
-                    for k in 1:ib.n_b
-                        row = e0 + k - 1
-                        W_E[row, j] = inv_1x1[k] * A_EM[row, j]
-                    end
-                end
-            else
-                s = ib.s
-                n_b = ib.n_b
-                e0 = ib.e0
-                inv_blk = ib.inv_blk
-                @inbounds for b in 1:n_b
-                    r0 = e0 + (b - 1) * s
-                    r1 = r0 + s - 1
-                    mul!(view(W_E, r0:r1, :), view(inv_blk, :, :, b), view(A_EM, r0:r1, :))
-                end
-            end
-        end
-        mul!(A_MM, A_ME::SparseMatrixCSC{Float64, Int}, W_E, -1.0, 1.0)
-    else
-        @inbounds for mc in 1:n_M
-            col = perm[mc]
-            for p in J_colptr[col]:(J_colptr[col + 1] - 1)
-                pr = inv_perm[J_rowval[p]]
-                A_MM[pr, mc] += -c_bdf * J_nzval[p]
-            end
-        end
-        W_E = nothing
-    end
-
-    S_schur = A_MM
-    if !all(isfinite, S_schur)
-        throw(LinearAlgebra.SingularException(0))
-    end
-
+    W_E = nothing
+    W_E_sparse = nothing
     schur_dense = nothing
     schur_sparse = nothing
+
     if bs.schur_mode === :dense
-        F_d = lu!(S_schur; check = false)
+        A_MM = zeros(Float64, n_M, n_M)
+        @inbounds for i in 1:n_M
+            A_MM[i, i] = alpha
+        end
+
+        if n_E > 0
+            A_EM = zeros(Float64, n_E, n_M)
+            @inbounds for mc in 1:n_M
+                col = perm[mc]
+                for p in J_colptr[col]:(J_colptr[col + 1] - 1)
+                    pr = inv_perm[J_rowval[p]]
+                    v = -c_bdf * J_nzval[p]
+                    if pr <= n_M
+                        A_MM[pr, mc] += v
+                    else
+                        A_EM[pr - n_M, mc] += v
+                    end
+                end
+            end
+
+            W_E_mat = Matrix{Float64}(undef, n_E, n_M)
+            for ib in inv_buckets
+                if ib.s == 1
+                    inv_1x1 = ib.inv_1x1
+                    e0 = ib.e0
+                    @inbounds for j in 1:n_M
+                        for k in 1:ib.n_b
+                            row = e0 + k - 1
+                            W_E_mat[row, j] = inv_1x1[k] * A_EM[row, j]
+                        end
+                    end
+                else
+                    s = ib.s
+                    n_b = ib.n_b
+                    e0 = ib.e0
+                    inv_blk = ib.inv_blk
+                    @inbounds for b in 1:n_b
+                        r0 = e0 + (b - 1) * s
+                        r1 = r0 + s - 1
+                        mul!(view(W_E_mat, r0:r1, :), view(inv_blk, :, :, b), view(A_EM, r0:r1, :))
+                    end
+                end
+            end
+            W_E = W_E_mat
+            mul!(A_MM, A_ME::SparseMatrixCSC{Float64, Int}, W_E_mat, -1.0, 1.0)
+        else
+            @inbounds for mc in 1:n_M
+                col = perm[mc]
+                for p in J_colptr[col]:(J_colptr[col + 1] - 1)
+                    pr = inv_perm[J_rowval[p]]
+                    A_MM[pr, mc] += -c_bdf * J_nzval[p]
+                end
+            end
+        end
+
+        if !all(isfinite, A_MM)
+            throw(LinearAlgebra.SingularException(0))
+        end
+        F_d = lu!(A_MM; check = false)
         if !issuccess(F_d)
             throw(LinearAlgebra.SingularException(F_d.info))
         end
@@ -755,8 +757,149 @@ function factor_schur(
         end
         schur_dense = F_d
     else
-        S_schur_sp = sparse(S_schur)
-        dropzeros!(S_schur_sp)
+        mm_colptr = Vector{Int}(undef, n_M + 1)
+        mm_rowval = Int[]
+        mm_nzval = Float64[]
+        sizehint!(mm_rowval, nnz(J_F_act) + n_M)
+        sizehint!(mm_nzval, nnz(J_F_act) + n_M)
+
+        em_colptr = n_E > 0 ? Vector{Int}(undef, n_M + 1) : Int[]
+        em_rowval = Int[]
+        em_nzval = Float64[]
+        if n_E > 0
+            sizehint!(em_rowval, nnz(J_F_act))
+            sizehint!(em_nzval, nnz(J_F_act))
+        end
+
+        @inbounds for mc in 1:n_M
+            col = perm[mc]
+            mm_start = length(mm_rowval) + 1
+            mm_colptr[mc] = mm_start
+            mm_prev = 0
+            mm_sort = false
+            has_diag = false
+
+            if n_E > 0
+                em_start = length(em_rowval) + 1
+                em_colptr[mc] = em_start
+                em_prev = 0
+                em_sort = false
+                for p in J_colptr[col]:(J_colptr[col + 1] - 1)
+                    pr = inv_perm[J_rowval[p]]
+                    v = -c_bdf * J_nzval[p]
+                    if pr <= n_M
+                        if pr == mc
+                            v += alpha
+                            has_diag = true
+                        end
+                        push!(mm_rowval, pr)
+                        push!(mm_nzval, v)
+                        if pr <= mm_prev
+                            mm_sort = true
+                        end
+                        mm_prev = pr
+                    else
+                        er = pr - n_M
+                        push!(em_rowval, er)
+                        push!(em_nzval, v)
+                        if er <= em_prev
+                            em_sort = true
+                        end
+                        em_prev = er
+                    end
+                end
+                if em_sort
+                    _sort_me_col!(em_rowval, em_nzval, em_start, length(em_rowval))
+                end
+            else
+                for p in J_colptr[col]:(J_colptr[col + 1] - 1)
+                    pr = inv_perm[J_rowval[p]]
+                    v = -c_bdf * J_nzval[p]
+                    if pr == mc
+                        v += alpha
+                        has_diag = true
+                    end
+                    push!(mm_rowval, pr)
+                    push!(mm_nzval, v)
+                    if pr <= mm_prev
+                        mm_sort = true
+                    end
+                    mm_prev = pr
+                end
+            end
+
+            if !has_diag
+                push!(mm_rowval, mc)
+                push!(mm_nzval, alpha)
+                if mc <= mm_prev
+                    mm_sort = true
+                end
+            end
+            if mm_sort
+                _sort_me_col!(mm_rowval, mm_nzval, mm_start, length(mm_rowval))
+            end
+        end
+        mm_colptr[n_M + 1] = length(mm_rowval) + 1
+        A_MM_sp = SparseMatrixCSC{Float64, Int}(n_M, n_M, mm_colptr, mm_rowval, mm_nzval)
+
+        if n_E > 0
+            em_colptr[n_M + 1] = length(em_rowval) + 1
+            A_EM_sp = SparseMatrixCSC{Float64, Int}(n_E, n_M, em_colptr, em_rowval, em_nzval)
+
+            ee_nnz = 0
+            for ib in inv_buckets
+                ee_nnz += ib.n_b * ib.s * ib.s
+            end
+            ee_colptr = Vector{Int}(undef, n_E + 1)
+            ee_rowval = Vector{Int}(undef, ee_nnz)
+            ee_nzval = Vector{Float64}(undef, ee_nnz)
+            pos = 1
+            col_cursor = 1
+            @inbounds for ib in inv_buckets
+                s = ib.s
+                if s == 1
+                    inv_1x1 = ib.inv_1x1
+                    e0 = ib.e0
+                    for k in 1:ib.n_b
+                        row = e0 + k - 1
+                        ee_colptr[col_cursor] = pos
+                        ee_rowval[pos] = row
+                        ee_nzval[pos] = inv_1x1[k]
+                        pos += 1
+                        col_cursor += 1
+                    end
+                else
+                    e0 = ib.e0
+                    inv_blk = ib.inv_blk
+                    for b in 1:ib.n_b
+                        r0 = e0 + (b - 1) * s
+                        for j in 1:s
+                            ee_colptr[col_cursor] = pos
+                            for i in 1:s
+                                ee_rowval[pos] = r0 + i - 1
+                                ee_nzval[pos] = inv_blk[i, j, b]
+                                pos += 1
+                            end
+                            col_cursor += 1
+                        end
+                    end
+                end
+            end
+            ee_colptr[n_E + 1] = pos
+            A_EE_inv = SparseMatrixCSC{Float64, Int}(n_E, n_E, ee_colptr, ee_rowval, ee_nzval)
+
+            W_E_sp = A_EE_inv * A_EM_sp
+            W_E_sparse = W_E_sp
+            S_schur_sp = A_MM_sp - (A_ME::SparseMatrixCSC{Float64, Int}) * W_E_sp
+            dropzeros!(S_schur_sp)
+        else
+            S_schur_sp = A_MM_sp
+            dropzeros!(S_schur_sp)
+        end
+
+        if !all(isfinite, S_schur_sp.nzval)
+            throw(LinearAlgebra.SingularException(0))
+        end
         F_s = lu(S_schur_sp; check = false)
         if !issuccess(F_s)
             throw(LinearAlgebra.SingularException(0))
@@ -791,6 +934,7 @@ function factor_schur(
         inv_buckets,
         A_ME,
         W_E,
+        W_E_sparse,
         bs.schur_mode,
         schur_dense,
         schur_sparse,
@@ -886,7 +1030,11 @@ function _solve_once!(dx::Vector{Float64}, fac::SchurFactor, rhs::AbstractVector
             dx_E[i] = y_E[i]
         end
         if n_M > 0
-            mul!(dx_E, fac.W_E::Matrix{Float64}, fac.dx_M, -1.0, 1.0)
+            if fac.schur_mode === :dense
+                mul!(dx_E, fac.W_E::Matrix{Float64}, fac.dx_M, -1.0, 1.0)
+            else
+                mul!(dx_E, fac.W_E_sparse::SparseMatrixCSC{Float64, Int}, fac.dx_M, -1.0, 1.0)
+            end
         end
         @inbounds for i in 1:n_E
             dx[perm[n_M + i]] = dx_E[i]
