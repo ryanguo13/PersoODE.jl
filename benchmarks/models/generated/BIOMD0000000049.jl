@@ -5,7 +5,7 @@
 module _Model_BIOMD0000000049
 
 using SparseArrays
-using PERSO: InPlaceFluxJacobian
+using PersoODE: InPlaceFluxJacobian
 
 const ID = "BIOMD0000000049"
 const NAME = "Sasagawa2005 EGF/NGF-MAPK Signaling"

@@ -1,4 +1,4 @@
-"""Export the k-ecoli457 benchmark dataset to little-endian binary files for PERSO.jl.
+"""Export the k-ecoli457 benchmark dataset to little-endian binary files for PersoODE.jl.
 
 Reads the published k-ecoli457 model via KEcoliModel and ReactionSystem.from_kecoli,
 along with the m1-completion reference trajectory and net-flux scaling, and writes
@@ -213,7 +213,7 @@ def verify_roundtrip(out_dir: Path, model, k_sys, times, ref, flux_ref, net_ref,
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Export k-ecoli457 dataset for PERSO.jl")
+    parser = argparse.ArgumentParser(description="Export k-ecoli457 dataset for PersoODE.jl")
     parser.add_argument("--repo-root", type=Path, default=DEFAULT_REPO_ROOT)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     args = parser.parse_args()

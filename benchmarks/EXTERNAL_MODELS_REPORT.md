@@ -1,4 +1,4 @@
-# PERSO.jl External Stiff Models Benchmark Report
+# PersoODE.jl External Stiff Models Benchmark Report
 
 **Generated:** 2026-12-09T08:29:47Z  
 **Script:** [`bench_external_models.jl`](bench_external_models.jl)  
@@ -182,7 +182,7 @@ At `n=94` and `n=103`, most species are already fast-active (`n_fast_active = 66
 
 ## 5. Bug Fix & Notable Solver Findings
 
-1. **Fixed initial-step floor in `PERSO.jl/src/solver.jl` (`_integrate_loop!`, lines 1388–1390):**
+1. **Fixed initial-step floor in `PersoODE.jl/src/solver.jl` (`_integrate_loop!`, lines 1388–1390):**
    - In the first benchmark pass, `POLLU` (`scale[16] = 3.152e-17`, `f0[16] = 1.4e-5`) triggered `0.01 * (d0 / d1) = 5.46e-16 < 16 * eps(Float64) = 3.55e-15`, causing immediate step-size underflow at `t = 0.0` before any trial step.
    - Clamping automatic `h0` with `h_floor = min(h_max, max(1e-12, 1024.0 * eps(Float64) * max(1.0, abs(t))))` resolved the underflow: `PERSO-W2-1e-04` (`6.569 ms`, `max_rel_err = 5.08e-05`, `E_pool = 1.38e-15`), `PERSO-W2SA-1e-04` (`4.167 ms`, `max_rel_err = 1.99e-04`, `E_pool = 2.05e-15`), and `PERSO-W3-trace-1e-04` (`1.463 ms`, `max_rel_err = 1.61e-04`, `E_pool = 1.31e-15`) all succeeded on `POLLU` with `neg = 0`. (On `POLLU` `y0_trace` at `rtol = 1e-5`, `PERSO-W3-trace-1e-05` hit `max_rejections = 32` at `t > 0` after `434` accepted steps under `k19 = 4.44e11`.)
 

@@ -1,0 +1,57 @@
+[
+  {
+    "model_id": "egfr_net",
+    "name": "Blinov2006 EGFR Signaling (BioNetGen)",
+    "filename": "egfr_net.net",
+    "download_url": "https://raw.githubusercontent.com/SciML/SciMLBenchmarks.jl/master/benchmarks/Bio/Models/egfr_net.net",
+    "download_date": "2026-12-10T10:44:40.449931+00:00",
+    "sha256": "980d79834c6702d15b59264995087760459c3951d413fbd7327982556ffe08d8",
+    "bytes": 177837,
+    "n_states": 356,
+    "n_rxns": 3749,
+    "n_observables": 13,
+    "default_tspan": [
+      0.0,
+      10.0
+    ]
+  },
+  {
+    "model_id": "BCR",
+    "name": "Barua2012 B-Cell Receptor Signaling (BioNetGen)",
+    "filename": "bcr.net",
+    "download_url": "https://raw.githubusercontent.com/SciML/ReactionNetworkImporters.jl/master/data/bcr/bcr.net",
+    "download_date": "2026-12-10T10:44:40.451943+00:00",
+    "sha256": "27547ef4bc232790e2c07571643781d30fecbe7f58be2f8bf6fa89ff7413aebf",
+    "bytes": 932132,
+    "n_states": 1122,
+    "n_rxns": 24388,
+    "n_observables": 9,
+    "default_tspan": [
+      0.0,
+      10000.0
+    ],
+    "reference_gdat": {
+      "filename": "bcr.gdat",
+      "download_url": "https://raw.githubusercontent.com/SciML/ReactionNetworkImporters.jl/master/data/bcr/bcr.gdat",
+      "download_date": "2026-12-10T10:44:40.461460+00:00",
+      "sha256": "7e9fbafdd5e137d043b3485495ab4a443a0d2424d76ba51dd7d30b2518d10b74",
+      "bytes": 2000385
+    }
+  },
+  {
+    "model_id": "fceri_gamma2",
+    "name": "Faeder2003 FceRI IgE Receptor Signaling (BioNetGen)",
+    "filename": "fceri_gamma2.net",
+    "download_url": "https://raw.githubusercontent.com/SciML/SciMLBenchmarks.jl/master/benchmarks/Bio/Models/fceri_gamma2.net",
+    "download_date": "2026-12-10T10:44:40.464460+00:00",
+    "sha256": "3c29e98552c600c44fd9dcdcb27210957b83d7c8bd24a43a7a79f7a77f49538d",
+    "bytes": 2359681,
+    "n_states": 3744,
+    "n_rxns": 58276,
+    "n_observables": 6,
+    "default_tspan": [
+      0.0,
+      150.0
+    ]
+  }
+]

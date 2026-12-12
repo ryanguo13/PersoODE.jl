@@ -5,7 +5,7 @@
 module _Model_BIOMD0000000335
 
 using SparseArrays
-using PERSO: InPlaceFluxJacobian
+using PersoODE: InPlaceFluxJacobian
 
 const ID = "BIOMD0000000335"
 const NAME = "Hockin2002 Blood Coagulation Cascade"

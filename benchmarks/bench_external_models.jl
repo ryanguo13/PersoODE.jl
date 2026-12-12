@@ -1,6 +1,6 @@
 #!/usr/bin/env julia
 #=
-External Stiff Benchmark Suite for PERSO.jl across 6 published models:
+External Stiff Benchmark Suite for PersoODE.jl across 6 published models:
   1. BIOMD0000000061 (Hynne2001 Yeast Glycolysis, n=22)
   2. BIOMD0000000070 (Holzhutter2004 Human Erythrocyte Metabolism, n=40)
   3. BIOMD0000000335 (Hockin2002 Blood Coagulation Cascade, n=34, nM-pM scales)
@@ -30,7 +30,8 @@ using Printf
 using Random
 using SparseArrays
 using Statistics
-using PERSO
+using PersoODE
+using PersoODE: StructuralBlockSchur
 using DifferentialEquations
 
 const _LOADED_MODS = Dict(k.name => v for (k, v) in Base.loaded_modules)
@@ -452,15 +453,15 @@ function run_noise_immunity(m, scale::Vector{Float64})
 
     # Direct species-space contrast: dy_ss[f_active] = z_noisy
     ws = solver.ws
-    _, G_full = PERSO.evaluate!(ws.kap, solver.screen, y_int; need_kappa = true)
-    PERSO._select_partition!(ws.fg, solver, ws.kap, h_test, Int[])
-    part, _ = PERSO._build_partition!(solver, ws.fg)
+    _, G_full = PersoODE.evaluate!(ws.kap, solver.screen, y_int; need_kappa = true)
+    PersoODE._select_partition!(ws.fg, solver, ws.kap, h_test, Int[])
+    part, _ = PersoODE._build_partition!(solver, ws.fg)
     n_fast_active = length(part.f_active)
 
     E_pool_ss = 0.0
     if n_fast_active > 0
-        G_act, J_act = PERSO._eval_active_grad(solver, part, y_int, G_full)
-        fac = PERSO._factor_active(solver, J_act, G_act, part, h_test)
+        G_act, J_act = PersoODE._eval_active_grad(solver, part, y_int, G_full)
+        fac = PersoODE._factor_active(solver, J_act, G_act, part, h_test)
         v0 = zeros(n_rxns)
         m.flux!(v0, y_int)
         r_act = part.S_act_all * (h_test .* v0)
@@ -468,7 +469,7 @@ function run_noise_immunity(m, scale::Vector{Float64})
         if solver.dense_linalg
             ldiv!(z_exact, fac, r_act)
         else
-            PERSO.solve!(z_exact, fac, r_act)
+            PersoODE.solve!(z_exact, fac, r_act)
         end
         z_noisy = hook(z_exact, r_act, part.f_active)
         dy_ss = zeros(n_states)
@@ -613,7 +614,7 @@ function benchmark_model(model_loader; repeats::Int = 5)
         for rt in (1e-4, 1e-5)
             try
                 s_probe = PERSOSolver(sys_raw, scale; config = PERSOConfig(variant = :W3, rtol = rt), pools = m.pools)
-                PERSO.solve(s_probe, times)
+                PersoODE.solve(s_probe, times)
             catch err
                 if err isa PERSOError
                     raw_w3_failed = true
@@ -751,7 +752,7 @@ function benchmark_model(model_loader; repeats::Int = 5)
                     fixed_groups = spec["fixed_groups"],
                     pools = m.pools,
                 )
-                res = PERSO.solve(sol, times)
+                res = PersoODE.solve(sol, times)
                 sec = (time_ns() - t0) * 1e-9
                 st = res.stats
                 extra = Dict{String, Any}(

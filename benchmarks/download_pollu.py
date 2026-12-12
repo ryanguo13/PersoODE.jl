@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 URL = "https://raw.githubusercontent.com/SciML/SciMLBenchmarks.jl/master/benchmarks/StiffODE/Pollution.jmd"
-USER_AGENT = "PERSO.jl-benchmark-downloader/1.0"
+USER_AGENT = "PersoODE.jl-benchmark-downloader/1.0"
 
 
 def main() -> None:

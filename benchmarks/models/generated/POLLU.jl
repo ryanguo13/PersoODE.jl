@@ -3,7 +3,7 @@
 
 using LinearAlgebra
 using SparseArrays
-using PERSO: InPlaceFluxJacobian
+using PersoODE: InPlaceFluxJacobian
 
 const _POLLU_K1  = 0.35e0
 const _POLLU_K2  = 0.266e2

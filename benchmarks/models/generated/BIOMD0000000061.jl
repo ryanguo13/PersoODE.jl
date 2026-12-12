@@ -5,7 +5,7 @@
 module _Model_BIOMD0000000061
 
 using SparseArrays
-using PERSO: InPlaceFluxJacobian
+using PersoODE: InPlaceFluxJacobian
 
 const ID = "BIOMD0000000061"
 const NAME = "Hynne2001 Yeast Glycolysis"

@@ -1,11 +1,11 @@
-# PERSO.jl Benchmark & Verification Report
+# PersoODE.jl Benchmark & Verification Report
 
-**Artifacts in `PERSO.jl/benchmarks/`:**
+**Artifacts in `PersoODE.jl/benchmarks/`:**
 - [bench_perso.jl](bench_perso.jl) — Self-contained Julia verification and benchmark suite (`k-ecoli457`, canonical stiff/positivity suite, and `DifferentialEquations.jl` baselines).
 - [results_julia.json](results_julia.json) — Complete machine-readable results from `julia benchmarks/bench_perso.jl`.
 
 **Environment & Reproducibility Metadata (from `results_julia.json`):**
-- Julia `1.13.4`, `DifferentialEquations v8.1.1` (default `@v1.13` environment with `PERSO.jl` on `LOAD_PATH`), OS `NT-x86_64-w64-mingw32`.
+- Julia `1.13.4`, `DifferentialEquations v8.1.1` (default `@v1.13` environment with `PersoODE.jl` on `LOAD_PATH`), OS `NT-x86_64-w64-mingw32`.
 - Single-threaded execution pinned at startup (`OPENBLAS_NUM_THREADS=1`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `NUMEXPR_NUM_THREADS=1`, `BLAS.set_num_threads(1)`).
 - Timing protocol: `1` warmup + `5` randomized interleaved repeats per benchmark group; wall-clock reported as median (with IQR and all 5 timings saved in `results_julia.json`).
 - Total benchmark suite wall-clock: `92.83 s`.
@@ -129,7 +129,7 @@ Macro-steps `h = 0.1, 1.0, 100.0` on Robertson (`[1, 1e-18, 1e-18]`): `W2_unthro
 
 All runs on `k-ecoli457` recorded `significant_negative_count = 0`, `clipping_count = 0`, and `projection_count = 0`.
 
-### 4.1 `PERSO.jl` Phase Timing Breakdown on `k-ecoli457`
+### 4.1 `PersoODE.jl` Phase Timing Breakdown on `k-ecoli457`
 
 | Configuration | Median Total (s) | Schur Setup (s) | LU (s) | Schur Solve (s) | Flux (s) | Jacobian (s) | Screen / Part (s) |
 |---|---|---|---|---|---|---|---|
@@ -149,8 +149,8 @@ Comparing against the Python and compiled-C baselines documented in `MetabolismN
 
 | Implementation / Solver | Language | `k-ecoli457` Time (s) | Acc (Rej) | `C_1e-5` | `Net_1e-3` | `E_pool` | Resets |
 |---|---|---|---|---|---|---|---|
-| `PERSO.jl` (`W3-Dense-1e-03`) | Julia | **`0.5449`** | `736 (19)` | `0.1468` | `0.5392` | `4.20e-11` | `0` |
-| `PERSO.jl` (`W3-Dense-1e-05`) | Julia | **`0.6683`** | `893 (19)` | **`0.0651`** | `0.3006` | `1.60e-11` | `0` |
+| `PersoODE.jl` (`W3-Dense-1e-03`) | Julia | **`0.5449`** | `736 (19)` | `0.1468` | `0.5392` | `4.20e-11` | `0` |
+| `PersoODE.jl` (`W3-Dense-1e-05`) | Julia | **`0.6683`** | `893 (19)` | **`0.0651`** | `0.3006` | `1.60e-11` | `0` |
 | Python `PERSO` (`W3-Dense-1e-03`) | Python | `1.3692` | `736 (19)` | `0.1468` | `0.5392` | `2.62e-11` | `0` |
 | Python `PERSO` (`W3-Dense-1e-05`) | Python | `1.5548` | `893 (19)` | `0.0651` | `0.3006` | `3.07e-11` | `0` |
 | Python `M5IMEX-Split-Dense-1e-05` | Python | `0.4148` | `282 (11)` | `0.5594` | `0.2437` | `6.38e-11` | `8` |
@@ -161,6 +161,6 @@ Comparing against the Python and compiled-C baselines documented in `MetabolismN
 
 ### Key Takeaways
 
-1. **Exact algorithmic parity & `2.3x–2.5x` Julia speedup over Python `PERSO`:** `PERSO.jl` reproduces Python `PERSO`'s step counts (`736`, `893`, `426`, `246`), evaluation counts (`3002`, `3630`, `1774`, `499`), and trajectory accuracies (`C_1e-5 = 0.0651`, `Net_1e-3 = 0.3006`) identically while running **`2.51x` faster** at `1e-3` (`0.5449 s` vs `1.3692 s`) and **`2.33x` faster** at `1e-5` (`0.6683 s` vs `1.5548 s`).
-2. **Comparison vs Python `M5IMEXSplit`:** Even across languages, 5th-order multistep `M5IMEXSplit` in Python (`0.415–0.429 s`, `282` steps) remains `1.27x–1.61x` faster in wall-clock than single-step 3rd-order `PERSO.jl` (`0.545–0.668 s`, `736–893` steps) on `k-ecoli457`, though `PERSO-W3-Dense-1e-05` achieves `8.6x` tighter concentration error (`C_1e-5 = 0.0651` vs `0.5594`), `0` controller resets (vs `8`), and `4.68e-17` noise-immune pool conservation with `schur_refine_steps = 0`.
+1. **Exact algorithmic parity & `2.3x–2.5x` Julia speedup over Python `PERSO`:** `PersoODE.jl` reproduces Python `PERSO`'s step counts (`736`, `893`, `426`, `246`), evaluation counts (`3002`, `3630`, `1774`, `499`), and trajectory accuracies (`C_1e-5 = 0.0651`, `Net_1e-3 = 0.3006`) identically while running **`2.51x` faster** at `1e-3` (`0.5449 s` vs `1.3692 s`) and **`2.33x` faster** at `1e-5` (`0.6683 s` vs `1.5548 s`).
+2. **Comparison vs Python `M5IMEXSplit`:** Even across languages, 5th-order multistep `M5IMEXSplit` in Python (`0.415–0.429 s`, `282` steps) remains `1.27x–1.61x` faster in wall-clock than single-step 3rd-order `PersoODE.jl` (`0.545–0.668 s`, `736–893` steps) on `k-ecoli457`, though `PERSO-W3-Dense-1e-05` achieves `8.6x` tighter concentration error (`C_1e-5 = 0.0651` vs `0.5594`), `0` controller resets (vs `8`), and `4.68e-17` noise-immune pool conservation with `schur_refine_steps = 0`.
 3. **Comparison vs compiled `OrdinaryDiffEq` (`FBDF-KLU`, `QNDF-KLU`) and C `CVODE-KLU`:** Once `k-ecoli457`'s RHS and sparse Jacobian `J = S * G` are zero-allocation compiled Julia (`0 B` per call), 5th-order variable-order multistep `QNDF-KLU-1e-08` (`0.0560 s`, `1` Jacobian, `49` LU factorizations) and `FBDF-KLU-1e-08` (`0.0897 s`, `1` Jacobian, `58` LU factorizations) outperform single-step 3rd-order `PERSO-W3-Dense-1e-05` (`0.6683 s`, `111` Jacobians, `166` LU factorizations) by **`7.5x–11.9x`**, and also beat the WSL C `CVODE-KLU(AMD)` baseline (`0.123–0.160 s`, which paid Python callback overhead). Conversely, `PERSO-W3` strongly outperforms `OrdinaryDiffEq`'s standard unsplit Rosenbrock-W solver `ROS34PW2-KLU-1e-07` (`C_1e-3 = 0.0015` vs `77.01` blowup) and `Rodas5P-KLU-1e-07` on net-flux accuracy (`Net_1e-3 = 0.5392` vs `3.4857`), while preserving strict non-negativity and machine-precision stoichiometric invariants without iterative refinement.

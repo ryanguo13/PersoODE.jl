@@ -2,7 +2,8 @@ using LinearAlgebra
 using Random
 using SparseArrays
 using Test
-using PERSO
+using PersoODE
+using PersoODE: FastGroupScreen
 
 include(joinpath(@__DIR__, "..", "generated", "POLLU.jl"))
 
@@ -147,9 +148,9 @@ function run_verification()
     @assert alloc_flux == 0
     @assert alloc_jac == 0
 
-    # Verify screen evaluate! and PERSO.solve end-to-end
+    # Verify screen evaluate! and PersoODE.solve end-to-end
     kap = zeros(Float64, length(m.groups))
-    PERSO.evaluate!(kap, screen, m.y0)
+    PersoODE.evaluate!(kap, screen, m.y0)
     println("FastGroupScreen max kappa(y0) = ", maximum(kap))
 
     solver = PERSOSolver(

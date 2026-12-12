@@ -31,6 +31,8 @@ MODELS: list[tuple[str, str, tuple[float, float]]] = [
     ("BIOMD0000000335", "Hockin2002 Blood Coagulation Cascade", (0.0, 1000.0)),
     ("BIOMD0000000049", "Sasagawa2005 EGF/NGF-MAPK Signaling", (0.0, 1800.0)),
     ("BIOMD0000000667", "Hornberg2005 EGFR-MAPK Signaling", (0.0, 3600.0)),
+    ("BIOMD0000000175", "Birtwistle2007 ErbB Signaling", (0.0, 1800.0)),
+    ("BIOMD0000000205", "Ung2008 EGFR Endocytosis", (0.0, 3600.0)),
 ]
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -891,7 +893,7 @@ def emit_julia_module(ir: dict, sha256: str, out_path: Path) -> None:
 module _Model_{mid}
 
 using SparseArrays
-using PERSO: InPlaceFluxJacobian
+using PersoODE: InPlaceFluxJacobian
 
 const ID = {json.dumps(mid)}
 const NAME = {json.dumps(name)}

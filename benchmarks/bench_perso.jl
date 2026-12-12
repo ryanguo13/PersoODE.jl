@@ -1,6 +1,6 @@
 #!/usr/bin/env julia
 #=
-Comprehensive verification and benchmark suite for PERSO.jl.
+Comprehensive verification and benchmark suite for PersoODE.jl.
 
 Run from the default Julia environment (which has DifferentialEquations installed):
     julia benchmarks/bench_perso.jl
@@ -24,7 +24,7 @@ using Printf
 using Random
 using SparseArrays
 using Statistics
-using PERSO
+using PersoODE
 using DifferentialEquations
 
 const _LOADED_MODS = Dict(k.name => v for (k, v) in Base.loaded_modules)
@@ -707,16 +707,16 @@ function run_order_and_noise_immunity(m)
 
     # Direct species-space update contrast: dy_ss[f_active] = z_noisy
     ws = sol_k.ws
-    _, G_full = PERSO.evaluate!(ws.kap, sol_k.screen, m.y0; need_kappa = true)
-    PERSO._select_partition!(ws.fg, sol_k, ws.kap, 1e-4, Int[])
-    k_part, _ = PERSO._build_partition!(sol_k, ws.fg)
-    G_k_act, J_k_act = PERSO._eval_active_grad(sol_k, k_part, m.y0, G_full)
-    k_fac = PERSO._factor_active(sol_k, J_k_act, G_k_act, k_part, 1e-4)
+    _, G_full = PersoODE.evaluate!(ws.kap, sol_k.screen, m.y0; need_kappa = true)
+    PersoODE._select_partition!(ws.fg, sol_k, ws.kap, 1e-4, Int[])
+    k_part, _ = PersoODE._build_partition!(sol_k, ws.fg)
+    G_k_act, J_k_act = PersoODE._eval_active_grad(sol_k, k_part, m.y0, G_full)
+    k_fac = PersoODE._factor_active(sol_k, J_k_act, G_k_act, k_part, 1e-4)
     v0 = zeros(m.n_rxns)
     m.flux!(v0, m.y0)
     r_k_act = k_part.S_act_all * (1e-4 .* v0)
     z_k_exact = similar(r_k_act)
-    PERSO.solve!(z_k_exact, k_fac, r_k_act)
+    PersoODE.solve!(z_k_exact, k_fac, r_k_act)
     z_k_noisy = hook_k(z_k_exact, r_k_act, k_part.f_active)
     dy_k_ss = zeros(m.n_states)
     dy_k_ss[k_part.f_active] .= z_k_noisy
@@ -795,7 +795,7 @@ function run_canonical_stiff(; repeats::Int = 5)
             if spec["kind"] == "perso"
                 t0 = time_ns()
                 sol = PERSOSolver(sys_b0a, ones(3), PERSOConfig(variant = spec["variant"], rtol = spec["rtol"]); fixed_groups = [1], pools = pools_b0a)
-                out = PERSO.solve(sol, [0.0, 1.0])
+                out = PersoODE.solve(sol, [0.0, 1.0])
                 sec = (time_ns() - t0) * 1e-9
                 y_end = out.u[:, end]
                 net_end = 3.0 * ratio * y_end[1] - 2.0 * ratio * y_end[2]
@@ -921,7 +921,7 @@ function run_canonical_stiff(; repeats::Int = 5)
         if spec["kind"] == "perso"
             t0 = time_ns()
             sol = PERSOSolver(sys_b0b, ones(4), PERSOConfig(variant = spec["variant"], rtol = spec["rtol"]); fixed_groups = [1], pools = pools_b0b)
-            out = PERSO.solve(sol, b0b_times)
+            out = PersoODE.solve(sol, b0b_times)
             sec = (time_ns() - t0) * 1e-9
             return Dict{String, Any}(
                 "id" => spec["id"],
@@ -1038,7 +1038,7 @@ function run_canonical_stiff(; repeats::Int = 5)
         if spec["kind"] == "perso"
             t0 = time_ns()
             sol = PERSOSolver(spec["sys"], rob_scale, PERSOConfig(variant = spec["variant"], rtol = spec["rtol"]); pools = pools_rob)
-            out = PERSO.solve(sol, rob_times)
+            out = PersoODE.solve(sol, rob_times)
             sec = (time_ns() - t0) * 1e-9
             return Dict{String, Any}(
                 "id" => spec["id"],
@@ -1223,7 +1223,7 @@ function benchmark_kecoli457(m; repeats::Int = 5)
         if spec["kind"] == "perso"
             t0 = time_ns()
             sol = PERSOSolver(m.sys, m.scale; config = spec["cfg"], fixed_groups = spec["fixed_groups"], pools = m.pools)
-            res = PERSO.solve(sol, m.times)
+            res = PersoODE.solve(sol, m.times)
             sec = (time_ns() - t0) * 1e-9
             st = res.stats
             extra = Dict{String, Any}(
