@@ -22,6 +22,7 @@ makedocs(
     pages = [
         "Home" => "index.md",
         "Quickstart & Variants" => "quickstart.md",
+        "Theory & Formal Proofs" => "theory.md",
         "Benchmarks" => "benchmarks.md",
         "Public API" => "api.md",
         "Internal Architecture & API" => "internals.md",

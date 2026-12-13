@@ -37,6 +37,7 @@ Because `PersoODE` extends `CommonSolve.solve` and `CommonSolve.solve!`, it inte
 ## Documentation Contents
 
 - **[Quickstart & Variants](@ref)**: End-to-end `B0b` enzyme-kinetics example, Jacobian options, solver variant comparison (`:W2`, `:W2_Cayley`, `:W2SA`, `:W3`), initialization guidance, and dense vs `:sparse` Schur selection.
+- **[Mathematical Theory & Formal Proofs](@ref)**: Structural No-Go barriers, Pillar I Woodbury extent-pullback and Pillar II rational positivity guard (``\sigma_p``) theorems, Rosenbrock-W stability, Lean 4.36.0 machine-verification summary, and literature positioning.
 - **[Benchmarks](@ref)**: Complete verification metrics on `k-ecoli457`, the 6-model external multi-domain SBML/`POLLU` suite, the 5-model large-scale signaling suite up to `n = 3,744, m = 58,276`, and instructions for reproducing runs from the `benchmarks` branch.
 - **[Public API](@ref)**: Reference documentation for all exported types and integration functions, including `CommonSolve.solve`.
 - **[Internal Architecture & API](@ref)**: Architectural overview of `tableaus.jl`, `positivity.jl`, `screening.jl`, and `block_schur.jl`, plus full docstrings for all internal symbols and `CommonSolve.solve!`.
