@@ -4,7 +4,7 @@ Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 PersoODE = "5fa44731-dab6-49e3-b479-59b07070b19b"
 
 [sources]
-PersoODE = {path = "C:\\Users\\jguo121\\Documents\\PersoODE.jl"}
+PersoODE = {path = ".."}
 
 [compat]
 CommonSolve = "0.2"
