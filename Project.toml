@@ -1,7 +1,7 @@
 name = "PersoODE"
 uuid = "5fa44731-dab6-49e3-b479-59b07070b19b"
 authors = ["Ryan Kwok <31926419+ryanguo13@users.noreply.github.com> and contributors"]
-version = "0.1.0"
+version = "0.1.1"
 
 [deps]
 CommonSolve = "38540f10-b2f7-11e9-35d8-d573e4eb0ff2"

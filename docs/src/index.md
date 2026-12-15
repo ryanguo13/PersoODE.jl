@@ -18,21 +18,21 @@
 
 `PersoODE.jl` targets Julia `>= 1.10` and depends only on `CommonSolve.jl` plus Julia standard libraries (`LinearAlgebra`, `Printf`, `SparseArrays`).
 
-Install from the Julia General registry (once registered):
+Install the registered release from Julia's General registry.
 
 ```julia
 using Pkg
 Pkg.add("PersoODE")
 ```
 
-Or install directly from GitHub:
+This documentation tracks the `main` branch and may describe changes ahead of the registered release. To follow it exactly, install the development version from GitHub.
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/ryanguo13/PersoODE.jl")
+Pkg.add(url = "https://github.com/ryanguo13/PersoODE.jl", rev = "main")
 ```
 
-Because `PersoODE` extends `CommonSolve.solve` and `CommonSolve.solve!`, it integrates cleanly alongside `DifferentialEquations.jl` and the broader SciML ecosystem without symbol conflicts.
+Use `solve(solver, times)` for adaptive integration. It extends `CommonSolve.solve` and can be used alongside `DifferentialEquations.jl`. The in-place `CommonSolve.solve!` method handles internal Schur linear solves.
 
 ## Documentation Contents
 

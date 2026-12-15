@@ -66,6 +66,23 @@ Passing `flux_jac = nothing` (the default) causes [`PersoODE.FastGroupScreen`](@
   - `integrate_fixed(solver, y0, start, stop, steps; fixed_groups = nothing)` runs uniform fixed-step integration without adaptivity.
   - `step_fixed(solver, y, h; part = nothing, fixed_groups = nothing)` executes a single fixed step and returns `(y_cand, step_info)`.
 
+### Output times and step limits
+
+Pass at least two finite times that remain strictly increasing after conversion to `Float64`. The initial state belongs to `times[1]`. Each column `sol.u[:, k]` gives the state at `times[k]`. The solver can use dense output to sample several times within a single accepted step.
+
+Even very short intervals can produce a measurable change. For a constant source of `1e15` units per second, the state increases by one unit in `1e-15` seconds.
+
+```@example
+using PersoODE
+source!(v, y) = (v[1] = 1e15; return v)
+sys = ReactionSystem(ones(1, 1), source!, [1.0], [[1]])
+sol = solve(PERSOSolver(sys, ones(1)), [0.0, 5e-16, 1e-15])
+@assert sol.u[1, :] ≈ [1.0, 1.5, 2.0] # hide
+sol.u[1, :]
+```
+
+`solve` and `integrate` throw `PERSOError` if a step cannot advance the clock or if `max_steps` is exhausted before the final time. The budget counts both accepted and rejected attempts. Inspect `err.stats.failure_reason` and `err.stats.accepted_steps` to diagnose the failure.
+
 ## Variant Guide
 
 Available variants in `PERSOConfig(variant = ...)`:

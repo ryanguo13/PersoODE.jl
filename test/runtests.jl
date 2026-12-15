@@ -765,7 +765,7 @@ end
             @test alloc_s == 0
         end
 
-        # 7d. Regression: tiny trace scale must not underflow automatic initial step h0 below 16*eps
+        # 7d. Tiny trace scales should still yield a usable automatic initial step.
         S_tiny = sparse([-1.0 1.0; 1.0 -1.0])
         flux_tiny!(v, y) = (v[1] = 1e11 * y[1]; v[2] = 1e-5; return v)
         grad_tiny(_y) = sparse([1e11 0.0; 0.0 0.0])
@@ -781,6 +781,47 @@ end
         @test sol_tiny.stats.clipping_count == 0
         @test sol_tiny.stats.projection_count == 0
         @test all(sol_tiny.u .>= 0.0)
+    end
+
+    @testset "Adaptive integration at Float64 time boundaries" begin
+        # A constant source gives a measurable change even over a femtosecond.
+        source!(v, y) = (v[1] = 1e15; return v)
+        sys = ReactionSystem(ones(1, 1), source!, [1.0], [[1]])
+        solver = PERSOSolver(sys, ones(1))
+        times = [0.0, 2.5e-16, 5e-16, 1e-15]
+        sol = solve(solver, times)
+        @test sol.stats.status == :success
+        @test sol.stats.accepted_steps > 0
+        @test sol.u[1, :] ≈ 1.0 .+ 1e15 .* times
+
+        # Even one representable interval at a nonzero start must be integrated.
+        adjacent = solve(solver, [1.0, nextfloat(1.0)])
+        @test adjacent.stats.accepted_steps == 1
+        @test adjacent.u[1, end] ≈ 1.0 + 1e15 * eps(1.0)
+
+        # Subtraction followed by addition can lose the endpoint across zero.
+        crossing = PERSOConfig(initial_step = 1e-15, max_steps = 1)
+        across = solve(PERSOSolver(sys, ones(1), crossing), [-1e-15, 1e-32])
+        @test across.stats.accepted_steps == 1
+        @test across.u[1, end] ≈ 2.0
+
+        # A step smaller than the local time resolution cannot advance the clock.
+        stalled = PERSOConfig(initial_step = eps(1.0) / 4)
+        @test_throws PERSOError solve(PERSOSolver(sys, ones(1), stalled), [1.0, 2.0])
+
+        # Exhausting the budget must never pad the remaining columns with stale values.
+        limited = PERSOConfig(max_step = 1e-13, max_steps = 1)
+        err = try
+            solve(PERSOSolver(sys, ones(1), limited), [0.0, 5e-13, 1e-12])
+        catch e
+            e
+        end
+        @test err isa PERSOError
+        if err isa PERSOError
+            @test err.stats.status == :failed
+            @test err.stats.accepted_steps == 1
+            @test occursin("did not reach t_end", err.stats.failure_reason)
+        end
     end
 
     @testset "8. Large-Scale Sparse Network Verification (600 states, 80 pools)" begin

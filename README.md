@@ -1,7 +1,11 @@
-# PersoODE.jl
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/logo-wordmark-dark.svg">
+    <img alt="PersoODE.jl" src="docs/src/assets/logo-wordmark.svg" width="360">
+  </picture>
+</h1>
 
 [![CI](https://github.com/ryanguo13/PersoODE.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/ryanguo13/PersoODE.jl/actions/workflows/CI.yml)
-[![Docs | stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://ryanguo13.github.io/PersoODE.jl/stable/)
 [![Docs | dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://ryanguo13.github.io/PersoODE.jl/dev/)
 [![codecov](https://codecov.io/gh/ryanguo13/PersoODE.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/ryanguo13/PersoODE.jl)
 [![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
@@ -22,18 +26,20 @@
 
 ## Installation
 
-`PersoODE.jl` targets Julia `>= 1.10`, depends only on `CommonSolve.jl` plus Julia standard libraries (`LinearAlgebra`, `Printf`, `SparseArrays`), and integrates cleanly alongside `DifferentialEquations.jl` via `CommonSolve.solve` / `CommonSolve.solve!`.
+`PersoODE.jl` requires Julia 1.10 or later and depends on `CommonSolve.jl` and three standard libraries (`LinearAlgebra`, `Printf`, `SparseArrays`). The adaptive solver extends `CommonSolve.solve`.
 
-Install from the Julia General registry (once registered):
+Install the registered release from Julia's General registry.
+
 ```julia
 using Pkg
 Pkg.add("PersoODE")
 ```
 
-Or install directly from GitHub:
+The [dev documentation](https://ryanguo13.github.io/PersoODE.jl/dev/) tracks `main`. To use the same code, install the development version from GitHub.
+
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/ryanguo13/PersoODE.jl")
+Pkg.add(url = "https://github.com/ryanguo13/PersoODE.jl", rev = "main")
 ```
 
 For local development or running the test suite:
@@ -94,6 +100,8 @@ println("Accepted steps: ", sol.stats.accepted_steps,
         ", min(y): ", sol.stats.min_output,
         ", max pool error: ", sol.stats.max_committed_pool_error)
 ```
+
+Column `sol.u[:, k]` holds the state at `times[k]`. On `main`, `solve` raises `PERSOError` if the step budget runs out before the final time. See [output times and step limits](https://ryanguo13.github.io/PersoODE.jl/dev/quickstart/#Output-times-and-step-limits) for details.
 
 Available variants in `PERSOConfig(variant = ...)`:
 - `:W2` — 2-stage L-stable Rosenbrock-W with non-negative stage weights.

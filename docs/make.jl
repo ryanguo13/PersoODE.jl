@@ -15,7 +15,7 @@ makedocs(
     warnonly = false,
     format = Documenter.HTML(
         prettyurls = get(ENV, "CI", "false") == "true",
-        canonical = "https://ryanguo13.github.io/PersoODE.jl",
+        canonical = "https://ryanguo13.github.io/PersoODE.jl/dev/",
         edit_link = "main",
         assets = String[],
     ),
@@ -29,7 +29,11 @@ makedocs(
     ],
 )
 
-deploydocs(
-    repo = "github.com/ryanguo13/PersoODE.jl.git",
-    devbranch = "main",
-)
+# Build docs on every CI run, but publish only the development site from main.
+if get(ENV, "GITHUB_REF", "") == "refs/heads/main"
+    deploydocs(
+        repo = "github.com/ryanguo13/PersoODE.jl.git",
+        devbranch = "main",
+        versions = ["dev" => "dev"],
+    )
+end

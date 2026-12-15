@@ -1410,17 +1410,23 @@ function _integrate_loop!(
     consecutive_rejections = 0
 
     for _ in 1:c.max_steps
-        if t >= t_end - 1e-15
+        if t == t_end
             break
         end
         if (time_ns() - start_clock) * 1e-9 > c.timeout
             throw(PERSOError("PERSO trajectory exceeded $(c.timeout)s limit", stats))
         end
 
-        h = min(h, h_max, t_end - t)
-        if h < 16.0 * eps(Float64) * max(1.0, abs(t))
+        # Use the same representable endpoint for the stages, dense output and clock.
+        # Adding the final remainder back to t can round away from t_end.
+        remaining = t_end - t
+        h = min(h, h_max, remaining)
+        t_next = h == remaining ? t_end : t + h
+        if !(t_next > t)
             throw(PERSOError("Step size underflow at t=$t, h=$h", stats))
         end
+        h = t_next - t
+        isfinite(h) || throw(PERSOError("Nonfinite step size at t=$t", stats))
 
         # Snapshot committed state for atomic rollback verification
         snap_t = t
@@ -1519,7 +1525,7 @@ function _integrate_loop!(
             fac_obj = nothing
         end
 
-        if n_act > 0 && (fac_obj === nothing || !has_lu_h || abs(h - lu_h) / max(lu_h, 1e-30) > c.lu_h_tol)
+        if n_act > 0 && (fac_obj === nothing || !has_lu_h || abs(h - lu_h) / lu_h > c.lu_h_tol)
             t_lu = time_ns()
             sing_fail = false
             try
@@ -1680,7 +1686,7 @@ function _integrate_loop!(
             stats.diagnostic_seconds += (time_ns() - t_d) * 1e-9
         end
 
-        stop_idx = searchsortedlast(times, t + h)
+        stop_idx = searchsortedlast(times, t_next)
         if stop_idx >= out_idx
             for k in out_idx:stop_idx
                 theta = (times[k] - t) / h
@@ -1720,7 +1726,7 @@ function _integrate_loop!(
             ))
         end
 
-        t += h
+        t = t_next
         copyto!(y, y_cand)
         copyto!(ws.w0, ws.w1)
         jac_fresh = false
@@ -1751,13 +1757,8 @@ function _integrate_loop!(
         end
     end
 
-    if t < t_end - 1e-12
+    if t != t_end || out_idx <= n_times
         throw(PERSOError("PERSO did not reach t_end: t=$t/$t_end, accepted=$(stats.accepted_steps)", stats))
-    end
-    if out_idx <= n_times
-        for k in out_idx:n_times
-            out[:, k] .= y
-        end
     end
 
     out_bad = false
@@ -1797,6 +1798,8 @@ end
     integrate(solver::PERSOSolver, times::AbstractVector{<:Real}; y0=nothing) -> PERSOSolution
 
 Adaptive single-step PERSO integration returning states at all requested strictly increasing `times`.
+Times must remain finite and distinct after conversion to `Float64`. Throws `PERSOError`
+if the time cannot advance or the step budget runs out before the final time.
 """
 function integrate(
     solver::PERSOSolver,
