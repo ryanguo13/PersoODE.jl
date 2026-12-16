@@ -123,11 +123,7 @@ end
             term *= inv_tau
             denom_rev += term
         end
-        if order * log10(tau) > 300.0
-            return 0.0
-        else
-            return (inv_tau^order) / denom_rev
-        end
+        return term / denom_rev
     end
 end
 

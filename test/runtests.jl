@@ -313,10 +313,9 @@ end
             @test all(dest .> 0.0)
         end
 
-        # tau = 1e160: non-dominant near-cancellation entry stays positive, while dominant tau_i == tau
-        # currently rounds to 0.0 because _positivity_inv_denom returns 0.0 when order * log10(tau) > 300.
-        for p in (2, 3)
-            tau = 1e160
+        # Exact subnormal boundary: p = 2 at tau = 1e160 (~1e-320) and p = 3 at tau = 1e107 (~1e-321)
+        # stay strictly positive as IEEE 754 Float64 subnormals; p = 3 at tau = 1e160 (~1e-480) underflows to 0.0.
+        for (p, tau, expect_dom_pos) in ((2, 1e160, true), (3, 1e107, true), (3, 1e160, false))
             y = [1.0, 1.0]
             dy = [-tau, -prevfloat(tau)]
             alp, t, ok = rational_positivity_scale(y, dy, p)
@@ -324,7 +323,11 @@ end
             dest = similar(y)
             cancellation_safe_add!(dest, y, dy, alp, t, p)
             @test dest[2] > 0.0
-            @test_broken dest[1] > 0.0
+            if expect_dom_pos
+                @test dest[1] > 0.0
+            else
+                @test dest[1] == 0.0
+            end
         end
     end
 
