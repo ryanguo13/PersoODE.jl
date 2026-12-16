@@ -57,10 +57,65 @@ import Plots
     # Only two saves, so a curve with interior points exercises the dense recipe.
     curve = solve(prob, alg; save_everystep=false)
     @test curve.t == [0., 10.]
+    @test SciMLBase.interp_summary(curve.interp) == "PERSO stage-consistent dense output"
     withenv("GKSwstype" => "100") do
         plt = Plots.plot(curve)
         @test length(plt.series_list) == 2
         @test length(plt.series_list[1][:x]) > 2
         @test length(repr(MIME"image/png"(), plt)) > 1000
+    end
+
+    # Linear dense output, out-of-place callback state replacement (i.u !== y), add_tstop!, remake, and kwargs
+    @testset "PERSO variants, linear dense output, remake, and error checks" begin
+        alg_lin = PERSO(;
+            variant = :W2,
+            positivity_kernel = :sigma2,
+            schur_mode = :sparse,
+            pools = [1.0 1.0],
+            dense_output = :linear,
+            rtol = 1e-6,
+            initial_step = 0.05,
+            max_step = 0.25,
+            max_steps = 5_000,
+        )
+        # Callback that replaces i.u with a fresh vector and schedules a dynamic tstop
+        scheduled = Ref(false)
+        dyn_cb = DiscreteCallback(
+            (u, t, i) -> t == 0.25 || t == 0.5,
+            i -> begin
+                if i.t == 0.25 && !scheduled[]
+                    scheduled[] = true
+                    SciMLBase.add_tstop!(i, 0.5)
+                end
+                i.u = [i.u[1] + 0.1, i.u[2]]
+            end,
+        )
+        prob2 = SciMLBase.remake(prob; u0 = [0.8, 0.2])
+        sol_lin = solve(prob2, alg_lin; callback = dyn_cb, tstops = [0.25], saveat = [0.0, 1.0],
+                        dt = 0.05, dtmax = 0.25, maxiters = 5_000)
+        @test SciMLBase.successful_retcode(sol_lin)
+        @test SciMLBase.interp_summary(sol_lin.interp) == "PERSO linear"
+        @test sol_lin.stats.variant == :W2
+        @test sol_lin.stats.positivity_kernel == :sigma2
+        @test sol_lin.stats.schur_mode == :dense
+        @test sol_lin.stats.event_count == 2
+        @test sum(sol_lin(0.25)) ≈ 1.0
+        @test sum(sol_lin(0.25; continuity = :right)) ≈ 1.1
+        @test sum(sol_lin(0.5)) ≈ 1.1
+        @test sum(sol_lin(0.5; continuity = :right)) ≈ 1.2
+        @test sol_lin(10.0) == sol_lin.u[end]
+        @test sol_lin(1.0; idxs = 1) >= 0.0
+
+        @test_throws ArgumentError sol_lin(0.3; continuity = :middle)
+        @test_throws DomainError sol_lin(10.5)
+        @test_throws ArgumentError solve(prob, alg; saveat = 0.0)
+        @test_throws ArgumentError solve(prob, alg; saveat = [-0.1])
+        @test_throws ArgumentError solve(prob, alg; tstops = [NaN])
+        @test_throws ArgumentError solve(ODEProblem(sys, (1.0, 0.0)), alg)
+        @test_throws ArgumentError solve(ODEProblem(sys, (0.0, Inf)), alg)
+        @test_throws PERSOError solve(prob, alg; callback = DiscreteCallback(
+            (u, t, i) -> t == 0.25,
+            i -> SciMLBase.add_tstop!(i, Inf),
+        ), tstops = [0.25])
     end
 end

@@ -36,4 +36,10 @@ using PersoODE, Test
         @test_throws PERSOError solve(solver, [0., 1.]; events = PresetTimeEvents(0.5, invalid!))
     end
     @test solve(solver, [0., 1.]).stats.event_count == 0
+    @test solve(solver, [0., 1.]; events = PresetTimeEvents(Float64[], dose!)).stats.event_count == 0
+    @test solve(solver, [0., 1.]; events = PresetTimeEvents([-1.0, 2.0], dose!)).stats.event_count == 0
+    bad_post_flux! = (v, y) -> (v[1] = y[1] > 1.5 ? NaN : y[1]; v)
+    sys_bad_ev = ReactionSystem(reshape([-1., 1.], 2, 1), bad_post_flux!, [1., 0.])
+    sol_bad_ev = PERSOSolver(sys_bad_ev, ones(2))
+    @test_throws PERSOError solve(sol_bad_ev, [0., 1.]; events = PresetTimeEvents(0.5, (y, t) -> (y[1] = 2.0)))
 end

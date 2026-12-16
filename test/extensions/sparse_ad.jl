@@ -90,6 +90,28 @@ end
         jac1 = PERSOSolver(ReactionSystem(S1, single_color!, y1), ones(16)).system.flux_jac
         @test jac1(y1) == sparse(1:16, 1:16, 2 .* y1)
         @test jacobian_bytes(jac1, y1) == 0
+
+        # Intermediate single-batch width (1 < ncolors <= SINGLE_BATCH_MAX_WIDTH)
+        calls5 = Ref(0)
+        n5 = 15
+        S5 = sparse(1:n5, cld.(1:n5, 5), -ones(n5))
+        y5 = collect(1.0:n5)
+        jac5 = PERSOSolver(ReactionSystem(S5, make_group_rates!(5, calls5), zeros(n5)), ones(n5)).system.flux_jac
+        calls5[] = 0
+        @test jac5(y5) == sparse(cld.(1:n5, 5), 1:n5, 2 .* y5.^2)
+        @test calls5[] == 1
+        @test jacobian_bytes(jac5, y5) == 0
+
+        # Just above SINGLE_BATCH_MAX_WIDTH (13 colors -> 2 batches of <= 8)
+        calls13 = Ref(0)
+        n13 = 26
+        S13 = sparse(1:n13, cld.(1:n13, 13), -ones(n13))
+        y13 = collect(1.0:n13)
+        jac13 = PERSOSolver(ReactionSystem(S13, make_group_rates!(13, calls13), zeros(n13)), ones(n13)).system.flux_jac
+        calls13[] = 0
+        @test jac13(y13) == sparse(cld.(1:n13, 13), 1:n13, 2 .* y13.^2)
+        @test calls13[] == 2
+        @test jacobian_bytes(jac13, y13) == 0
     end
 
     @testset "Multi-batch exception recovery" begin
@@ -135,6 +157,7 @@ end
         constant = PERSOSolver(ReactionSystem(S, constant!, y), ones(2))
         @test nnz(constant.system.flux_jac(y)) == 0
         @test nnz(constant.system.flux_jac(reverse(y))) == 0
+        @test_throws DimensionMismatch constant.system.flux_jac(ones(1))
         out = ReactionSystem(; S, flux = y -> [y[1] * y[2]], y0 = y)
         @test PERSOSolver(out, ones(2)).system.flux_jac(y) == [0.2 0.8]
         typed!(v::Vector{Float64}, y::Vector{Float64}) = (v[1] = y[1])

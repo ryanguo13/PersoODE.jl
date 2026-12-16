@@ -940,4 +940,273 @@ end
             solver_pos, y_alloc, solver_pos.ws.w0, 1e-3, part_alloc, fac_alloc, G_F_alloc, 1e-3, st_alloc,
         ) == 0
     end
+
+    @testset "10. Positivity, Config, Validation & Error Edge Cases" begin
+        # Positivity kernel edge cases
+        @test sigma_rational(0.5, 1) ≈ 1.0 / 1.5
+        @test rational_positivity_scale([0.0, 1.0], [-0.5, 0.1], [1, 2], 2) == (0.0, Inf, false)
+        @test PersoODE._positivity_inv_denom(1.0, 0) == 1.0
+        @test PersoODE._positivity_inv_denom(0.5, 2) ≈ 1.0 / (1.0 + 0.5 + 0.25)
+        let d1 = [0.0], d2 = [0.0]
+            cancellation_safe_add!(d1, [1.0], [-1.0], 1.0, 1.0, 2)
+            @test d1[1] > 0.0
+            cancellation_safe_add!(d2, [1.0], [-1.0], [1], 1.0, 1.0, 2)
+            @test d2[1] == d1[1]
+        end
+
+        # Coupled bipartite stoichiometric components & :sigma3 kernel
+        S_coup = sparse([-1.0 0.0 0.0; 1.0 -1.0 0.0; 0.0 1.0 0.0; 0.0 0.0 -1.0; 0.0 0.0 1.0])
+        comps = build_stoichiometric_components(S_coup)
+        @test comps == [([1, 2, 3], [1, 2]), ([4, 5], [3])]
+        sys_coup = ReactionSystem(S_coup, (v, y) -> (v[1] = 50.0 * y[1]; v[2] = 0.5 * y[2]; v[3] = 0.2 * y[4]; v),
+            [1.0, 0.5, 0.1, 2.0, 0.5], [[1], [2], [3]])
+        y_cb, _ = step_fixed(PERSOSolver(sys_coup, ones(5), PERSOConfig(variant = :W2, positivity_kernel = :block_budget)), sys_coup.y0, 0.1)
+        @test all(y_cb .> 0.0)
+        y_s3, _ = step_fixed(PERSOSolver(sys_coup, ones(5), PERSOConfig(variant = :W2, positivity_kernel = :sigma3)), sys_coup.y0, 0.1)
+        @test all(y_s3 .> 0.0)
+
+        # Types, showerror, variant & config validation
+        @test sprint(showerror, PERSOError("bad state")) == "PERSOError: bad state"
+        @test make_perso_tableau("W2-Cayley").variant === :W2_Cayley
+        @test PERSOConfig(variant = "W2-Cayley").variant === :W2_Cayley
+        @test_throws ArgumentError make_perso_tableau(:InvalidVariant)
+        @test_throws ArgumentError PERSOConfig(variant = :InvalidVariant)
+        @test_throws ArgumentError PERSOConfig(schur_mode = :invalid_mode)
+        @test_throws ArgumentError PERSOConfig(leave = 0.5, enter = 0.2)
+        @test_throws ArgumentError PERSOConfig(positivity_kernel = :bad)
+        @test_throws ArgumentError PERSOConfig(dense_output = :bad)
+        @test_throws ArgumentError PERSOConfig(rtol = 0.0)
+        @test_throws ArgumentError PERSOConfig(initial_step = -1.0)
+        @test_throws ArgumentError PERSOConfig(max_step = Inf)
+
+        b0b_sys, _ = _b0b_stiff_system()
+        @test_throws ArgumentError PERSOSolver(b0b_sys, [1.0, 1.0])
+        @test_throws ArgumentError PERSOSolver(b0b_sys, [1.0, 0.0, 1.0, 1.0])
+        @test_throws ArgumentError PERSOSolver(b0b_sys, ones(4); pools = ones(1, 3))
+        @test_throws ArgumentError PERSOSolver(b0b_sys, ones(4); pools = [NaN 0.0 0.0 0.0])
+        @test_throws ArgumentError PERSOSolver(b0b_sys, ones(4); ledger_weights = [1.0, 1.0])
+        @test_throws ArgumentError PERSOSolver(b0b_sys, ones(4); ledger_weights = [1.0, NaN, 1.0, 1.0])
+        @test_throws ArgumentError PERSOSolver(b0b_sys, ones(4); fixed_groups = [1 2])
+        @test_throws ArgumentError PERSOSolver(b0b_sys, ones(4); fixed_groups = [1.5])
+        @test_throws ArgumentError PERSOSolver(b0b_sys, ones(4); fixed_groups = [99])
+        @test_throws ArgumentError PERSOSolver(b0b_sys, ones(4); fixed_groups = [1, 1])
+    end
+
+    @testset "11. StructuralBlockSchur Separator Pools, Sorting, Singular & Refinement" begin
+        # Separator with pools: species in 0 pools, 2 pools, oversized pool, cross-pool edges in both degree directions
+        adj_p = spzeros(Bool, 10, 10)
+        # Pool 1: {1, 2} (deg(1)=1, deg(2)=2); Pool 2: {3, 4} (deg(3)=2, deg(4)=1)
+        # Pool 3: {5, 6, 7, 8} oversized (> max_blk=3); 9 in 0 pools; 10 in 2 pools
+        for (u, v) in ((1, 2), (2, 3), (3, 4), (5, 6), (6, 7), (7, 8), (1, 10))
+            adj_p[u, v] = true; adj_p[v, u] = true
+        end
+        # Also make deg(1) < deg(3) cross edge (1, 3) and deg(2) >= deg(4) cross edge (2, 4)
+        adj_p[1, 3] = true; adj_p[3, 1] = true
+        adj_p[2, 4] = true; adj_p[4, 2] = true
+        pools_dense = zeros(4, 10)
+        pools_dense[1, 1] = 1.0; pools_dense[1, 2] = 1.0
+        pools_dense[2, 3] = 1.0; pools_dense[2, 4] = 1.0
+        pools_dense[3, 5:8] .= 1.0
+        pools_dense[4, 10] = 1.0; pools_dense[1, 10] = 1.0
+
+        sep_p = build_structural_separator(adj_p; pools = pools_dense, max_blk = 3, use_pools = true)
+        @test sep_p.used_pools
+        @test 9 in sep_p.M_global
+        @test 10 in sep_p.M_global
+        @test all(in(sep_p.M_global), 5:8)
+        @test_throws DimensionMismatch build_structural_separator(adj_p; pools = ones(2, 5), use_pools = true)
+
+        # Non-monotonic inv_perm (hub at vertex 3, out-of-order blocks) triggering _sort_me_col! and !has_diag
+        adj_s = spzeros(Bool, 8, 8)
+        for v in (1, 2, 4, 5, 6, 7, 8)
+            adj_s[3, v] = true; adj_s[v, 3] = true
+        end
+        # Connect {1, 2} (size 2) and {4, 5, 6} (size 3); {7}, {8} size 1
+        adj_s[1, 2] = true; adj_s[2, 1] = true
+        adj_s[4, 5] = true; adj_s[5, 4] = true; adj_s[5, 6] = true; adj_s[6, 5] = true
+        # Also add second hub at vertex 6 by lowering hub_deg? No, connect 6 to 1,2,7,8? Keep 3 as single hub + 6 with zero diag
+        # Make vertex 6 also a hub by connecting 6 to 7,8,1,2 and hub_deg=3, so M = [3, 6] with inv_perm[6] < inv_perm[3] if sorted, wait M is in vertex order, so perm=[3,6,...]!
+        # Wait: {4,5} size 2, {1,2} size 2 -> block of 8,7 (size 1) has smaller s than {1,2} (size 2), so inv_perm[7] < inv_perm[1]!
+        # And in M, if we make 2 hubs (3 and 6) and leave 6 with zero diagonal:
+        adj_s[6, 1] = true; adj_s[1, 6] = true
+        adj_s[6, 2] = true; adj_s[2, 6] = true
+        adj_s[6, 7] = true; adj_s[7, 6] = true
+        adj_s[6, 8] = true; adj_s[8, 6] = true
+
+        J_s = spzeros(Float64, 8, 8)
+        for i in 1:8
+            if i != 6
+                J_s[i, i] = -2.0
+            end
+        end
+        # Entries in E and M across non-monotonic row indices
+        J_s[1, 3] = 0.2; J_s[7, 3] = 0.1; J_s[3, 7] = 0.15; J_s[6, 7] = 0.12
+        J_s[3, 1] = 0.1; J_s[6, 1] = 0.2; J_s[1, 2] = 0.3; J_s[2, 1] = 0.25
+        J_s[4, 5] = 0.2; J_s[5, 4] = 0.1; J_s[3, 6] = 0.25; J_s[6, 3] = 0.15
+        rhs_s = collect(1.0:8.0)
+        ref_s = (I - 0.3 * Matrix(J_s)) \ rhs_s
+
+        for sm in (:dense, :sparse)
+            bs = StructuralBlockSchur(Matrix(adj_s); max_blk = 3, schur_mode = sm, hub_deg = 3, refine_tol = 1e-15, max_refine_steps = 3)
+            d1 = build_desc(bs, 1:8)
+            d2 = build_desc(bs, 1:8)
+            @test d1 === d2  # cache hit
+            fac_default = factor_schur(bs, J_s, 0.3)
+            @test maximum(abs.(solve(fac_default, rhs_s) .- ref_s)) < 1e-12
+
+            # Empty active_states
+            fac_empty = factor_schur(bs, spzeros(0, 0), 0.3; active_states = Int[])
+            @test solve(fac_empty, Float64[]) == Float64[]
+        end
+
+        # Cross-block Jacobian violation (both n_M > 0 and n_M == 0)
+        bs_m = StructuralBlockSchur(adj_s; max_blk = 3, hub_deg = 3)
+        J_cross = copy(J_s); J_cross[1, 7] = 0.5
+        @test_throws PERSOError factor_schur(bs_m, J_cross, 0.3)
+        bs_noM = StructuralBlockSchur(spdiagm(0 => fill(true, 4)); max_blk = 2, hub_deg = 10)
+        J_cross2 = sparse([-1.0 0.5 0.0 0.0; 0.0 -1.0 0.0 0.0; 0.0 0.0 -1.0 0.0; 0.0 0.0 0.0 -1.0])
+        @test_throws PERSOError factor_schur(bs_noM, J_cross2, 0.3)
+
+        # Singular / nonfinite factorization & solve guards
+        for sm in (:dense, :sparse)
+            bs_bad = StructuralBlockSchur(adj_s; max_blk = 3, schur_mode = sm, hub_deg = 3)
+            J_1x1_zero = copy(J_s); J_1x1_zero[7, 7] = 2.0  # 1 - 0.5 * 2 = 0
+            @test_throws LinearAlgebra.SingularException factor_schur(bs_bad, J_1x1_zero, 0.5)
+            J_2x2_sing = copy(J_s); J_2x2_sing[1, 1] = 2.0; J_2x2_sing[1, 2] = 0.0; J_2x2_sing[2, 1] = 0.0; J_2x2_sing[2, 2] = 2.0
+            @test_throws LinearAlgebra.SingularException factor_schur(bs_bad, J_2x2_sing, 0.5)
+            J_2x2_nan = copy(J_s); J_2x2_nan[1, 1] = NaN
+            @test_throws LinearAlgebra.SingularException factor_schur(bs_bad, J_2x2_nan, 0.5)
+            J_mm_sing = copy(J_s); J_mm_sing[3, 3] = 2.0; J_mm_sing[3, 6] = 0.0; J_mm_sing[6, 3] = 0.0; J_mm_sing[6, 6] = 0.0
+            J_mm_sing[1, 3] = 0.0; J_mm_sing[7, 3] = 0.0; J_mm_sing[3, 7] = 0.0; J_mm_sing[3, 1] = 0.0
+            @test_throws LinearAlgebra.SingularException factor_schur(bs_bad, J_mm_sing, 0.5)
+            J_mm_nan = copy(J_s); J_mm_nan[3, 3] = NaN
+            @test_throws LinearAlgebra.SingularException factor_schur(bs_bad, J_mm_nan, 0.5)
+        end
+
+        # Iterative refinement loop (ill-conditioned E-block so initial residual > refine_tol * rhs_norm)
+        bs_ref = StructuralBlockSchur(adj_s; max_blk = 3, schur_mode = :dense, hub_deg = 3, refine_tol = 1e-14, max_refine_steps = 4)
+        J_ill = copy(J_s)
+        # (I - J_E) on {1, 2} = [1.0 1.0; 1.0 1.0 + 1e-8] -> condition ~ 4e8
+        J_ill[1, 1] = 0.0; J_ill[1, 2] = -1.0; J_ill[2, 1] = -1.0; J_ill[2, 2] = -1e-8
+        J_ill[3, 1] = 1e3; J_ill[1, 3] = 1e3
+        fac_ill = factor_schur(bs_ref, J_ill, 1.0)
+        dx_ill = solve(fac_ill, rhs_s)
+        @test maximum(abs.((I - Matrix(J_ill)) * dx_ill .- rhs_s)) / maximum(abs, rhs_s) < 1e-9
+
+        # Large (> 64) solve with schur_use_pools=true, schur_refine_steps=2, W2SA default rtol=nothing
+        sys_pool_big, _, pools_big = _synthetic_multi_pool_network(; n_pools = 10)
+        sol_pb = solve(
+            PERSOSolver(sys_pool_big, ones(size(sys_pool_big.S, 1)),
+                PERSOConfig(variant = :W2SA, schur_use_pools = true, schur_refine_steps = 2);
+                pools = pools_big),
+            [0.0, 0.01],
+        )
+        @test sol_pb.stats.status == :success
+        @test sol_pb.stats.max_committed_pool_error < 1e-13
+    end
+
+    @testset "12. Solver Fixed, Adaptive, Dense Output & Failure Branches" begin
+        b0b_sys, b0b_pools = _b0b_stiff_system(y0 = [0.2, 1.3, 0.05, 0.1])
+
+        # step_fixed with explicit part, nonfinite_initial_flux, and failed stage pullback
+        s_b0b = PERSOSolver(b0b_sys, ones(4), PERSOConfig(variant = :W2, dense_output = :linear); fixed_groups = [1])
+        part_exp, _ = PersoODE._build_partition!(s_b0b, [1])
+        y_p, info_p = step_fixed(s_b0b, b0b_sys.y0, 1e-3; part = part_exp)
+        @test all(y_p .> 0.0) && info_p.dy2 === nothing
+
+        s_nonfin = PERSOSolver(ReactionSystem(b0b_sys.S, (v, y) -> (v .= NaN; v), b0b_sys.y0, b0b_sys.groups; flux_jac = b0b_sys.flux_jac), ones(4))
+        @test_throws PERSOError step_fixed(s_nonfin, b0b_sys.y0, 1e-3)
+        @test_throws PERSOError integrate_fixed(s_nonfin, b0b_sys.y0, 0.0, 1e-2, 2)
+        @test_throws PERSOError solve(s_nonfin, [0.0, 1e-2])
+
+        # integrate_fixed non-split full step (fixed_groups = [1, 2]) and failed pullback
+        sol_full_fix = integrate_fixed(s_b0b, b0b_sys.y0, 0.0, 1e-3, 2; fixed_groups = [1, 2])
+        @test sol_full_fix.stats.full_accepted_steps == 2
+        s_zero_fail = PERSOSolver(ReactionSystem(reshape([-1.0], 1, 1), (v, y) -> (v[1] = 1.0; v), [0.0]; flux_jac = _y -> spzeros(1, 1)), ones(1))
+        @test_throws PERSOError step_fixed(s_zero_fail, [0.0], 1.0)
+        @test_throws PERSOError integrate_fixed(s_zero_fail, [0.0], 0.0, 1.0, 1)
+
+        # Non-PERSOError thrown by flux is wrapped into PERSOError with failed stats in integrate and integrate_fixed
+        s_boom = PERSOSolver(ReactionSystem(b0b_sys.S, (v, y) -> error("boom"), b0b_sys.y0, b0b_sys.groups; flux_jac = b0b_sys.flux_jac), ones(4))
+        @test_throws PERSOError integrate_fixed(s_boom, b0b_sys.y0, 0.0, 1e-2, 2)
+        @test_throws PERSOError solve(s_boom, [0.0, 1e-2])
+
+        # Negative / nonfinite initial state in solve/integrate
+        @test_throws PERSOError solve(s_b0b, [0.0, 1.0]; y0 = [-1.0, 1.0, 0.1, 0.1])
+        @test_throws PERSOError solve(s_b0b, [0.0, 1.0]; y0 = [NaN, 1.0, 0.1, 0.1])
+
+        # dense_output = :linear and :none dense output, plus _dense_state! !ok_b guard
+        sol_lin = solve(PERSOSolver(b0b_sys, ones(4), PERSOConfig(dense_output = :linear)), [0.0, 0.005, 0.01])
+        @test sol_lin.stats.status == :success
+        sol_none = solve(PERSOSolver(b0b_sys, ones(4), PERSOConfig(positivity_kernel = :none, rtol = 1e-4)), [0.0, 0.005, 0.01])
+        @test sol_none.stats.status == :success
+        dest_d = zeros(2)
+        PersoODE._dense_state!(dest_d, zeros(2), zeros(2), :stage, 2, [0.0, 1.0], [0.0, 1.0], 1.0, [1.0, 0.0], 0.5)
+        @test dest_d == [0.0, 1.0]
+
+        # record_attempts=true + negative_endpoint rejection (:none kernel) + recovery
+        sol_rec = solve(
+            PERSOSolver(_robertson_system([1.0, 1e-6, 1e-6]), [1.0, 1e-4, 1.0],
+                PERSOConfig(variant = :W2, positivity_kernel = :none, initial_step = 10.0, rtol = 1e-4, record_attempts = true);
+                fixed_groups = [2, 3]),
+            [0.0, 1.0],
+        )
+        @test sol_rec.stats.status == :success
+        @test any(a -> a["status"] == "rejected", sol_rec.stats.attempts)
+        @test any(a -> a["status"] == "accepted", sol_rec.stats.attempts)
+
+        # DomainError on flux triggers negative_or_nonfinite_endpoint_flux -> halves step and recovers, or hits max_rejections
+        dom_calls = Ref(0)
+        dom_flux!(v, y) = begin
+            dom_calls[] += 1
+            dom_calls[] == 3 && throw(DomainError(y[1], "transient"))
+            v[1] = 2.0 * y[1]
+            return v
+        end
+        sys_dom = ReactionSystem(reshape([-1.0, 1.0], 2, 1), dom_flux!, [1.0, 0.0]; flux_jac = _y -> sparse([-2.0 0.0]))
+        s_dom = PERSOSolver(sys_dom, ones(2), PERSOConfig(initial_step = 0.05, max_rejections = 20, rtol = 1e-3))
+        sol_dom = solve(s_dom, [0.0, 0.05])
+        @test sol_dom.stats.negative_trial_failures >= 1
+
+        sys_dom_fail = ReactionSystem(reshape([-1.0, 1.0], 2, 1),
+            (v, y) -> (y[1] < 0.99 && throw(DomainError(y[1], "too low")); v[1] = 2.0 * y[1]; v),
+            [1.0, 0.0]; flux_jac = _y -> sparse([-2.0 0.0]))
+        @test_throws PERSOError solve(PERSOSolver(sys_dom_fail, ones(2), PERSOConfig(initial_step = 0.2, max_rejections = 1)), [0.0, 0.2])
+
+        # Timeout check
+        @test_throws PERSOError solve(PERSOSolver(b0b_sys, ones(4), PERSOConfig(timeout = 1e-12)), [0.0, 1.0])
+
+        # _select_partition! slow_thresh fallback & adaptive slow_guard full promotion
+        fg_out = Int[]
+        PersoODE._select_partition!(fg_out, s_b0b, [1.0, 1.0], 0.1, Int[]; fixed_override = nothing)
+        @test fg_out == [1]
+
+        S_sg = sparse([-1.0 0.0; 1.0 -1.0; 0.0 1.0])
+        sys_sg = ReactionSystem(S_sg, (v, y) -> (v[1] = 1.0 * y[1]; v[2] = 0.8 * y[2]; v), [1.0, 1.0, 0.0], [[1], [2]];
+            flux_jac = _y -> sparse([1.0 0.0 0.0; 0.0 0.8 0.0]))
+        sol_sg = solve(PERSOSolver(sys_sg, ones(3), PERSOConfig(initial_step = 0.7, enter = 10.0, slow_guard = 0.5, rtol = 1.0)), [0.0, 0.7])
+        @test sol_sg.stats.full_accepted_steps >= 1
+
+        # Dense _factor_active SingularException guards & integrate singular_linear_factor
+        s_nan_j = PERSOSolver(ReactionSystem(b0b_sys.S, b0b_sys.flux!, b0b_sys.y0, b0b_sys.groups;
+            flux_jac = _y -> sparse(fill(NaN, 3, 4))), ones(4); fixed_groups = [1])
+        part_nj, _ = PersoODE._build_partition!(s_nan_j, [1])
+        G_nj, J_nj = PersoODE._eval_active_grad(s_nan_j, part_nj, b0b_sys.y0)
+        @test_throws LinearAlgebra.SingularException PersoODE._factor_active(s_nan_j, J_nj, G_nj, part_nj, 0.1)
+
+        gam2 = 1.0 - sqrt(2.0) / 2.0
+        S_sing = sparse([1.0 0.0; 0.0 1.0])
+        sys_sing = ReactionSystem(S_sing, (v, y) -> (v[1] = y[1]; v[2] = y[2]; v), [1.0, 1.0], [[1], [2]];
+            flux_jac = _y -> sparse([1.0 / gam2 0.0; 0.0 1.0 / gam2]))
+        sol_sing_rec = solve(PERSOSolver(sys_sing, ones(2), PERSOConfig(variant = :W2, initial_step = 1.0, max_rejections = 5, rtol = 1.0); fixed_groups = [1, 2]), [0.0, 1.0])
+        @test sol_sing_rec.stats.rejected_steps >= 1
+        @test_throws PERSOError solve(PERSOSolver(sys_sing, ones(2), PERSOConfig(variant = :W2, initial_step = 1.0, max_rejections = 1); fixed_groups = [1, 2]), [0.0, 1.0])
+
+        # Sparse >64 system with empty fixed_groups = Int[] hitting n_act == 0 branch in _eval_active_grad
+        sys_sp_empty, _, _ = _synthetic_multi_pool_network(; n_pools = 10)
+        s_sp_e = PERSOSolver(sys_sp_empty, ones(size(sys_sp_empty.S, 1)); fixed_groups = Int[])
+        part_se, _ = PersoODE._build_partition!(s_sp_e, Int[])
+        G_se, J_se = PersoODE._eval_active_grad(s_sp_e, part_se, sys_sp_empty.y0)
+        @test size(G_se) == (0, 0) && size(J_se) == (0, 0)
+    end
 end

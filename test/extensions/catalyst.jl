@@ -35,7 +35,16 @@ end
         @test isnothing(manual.flux_jac) && isnothing(manual.pools)
         @test manual.flux!(zeros(2), manual.y0) == [8, 2]
         @test_throws DimensionMismatch PersoODE.ReactionSystem(rn, [1.0])
+        @test_throws DimensionMismatch PersoODE.ReactionSystem(rn, [1.0, 0.0], [1.0])
         @test_throws ArgumentError PersoODE.ReactionSystem(rn, Dict(:Z => 1))
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn, ["X"])
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn, [NaN, 0.0])
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn, [:X => Inf])
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn, [:X => missing])
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn, nothing, Dict(:bad => 1.0))
+
+        custom_pools = PersoODE.ReactionSystem(rn; pools = [2.0 4.0])
+        @test custom_pools.pools == [2 4]
     end
 
     @testset "Catalytic dependency outside the stoichiometry" begin
@@ -274,5 +283,145 @@ end
             k, X --> Y
         end
         @test_throws ArgumentError PersoODE.ReactionSystem(rn_dyn_constraint)
+    end
+
+    @testset "Observed equations, algebraic passes, boundary species, and system guards" begin
+        t = Catalyst.default_t()
+
+        # Observed equations populated on the Catalyst ReactionSystem
+        Catalyst.@species X(t) Y(t)
+        Catalyst.@variables obs(t)
+        rn_observed = Catalyst.ReactionSystem(
+            [Catalyst.Reaction(1.5, [X], [Y])],
+            t;
+            observed = [obs ~ X + 2.0 * Y],
+            name = :observed_sys,
+        )
+        sys_observed = PersoODE.ReactionSystem(rn_observed, [1.0, 0.5])
+        @test length(sys_observed.y0) == 2
+        @test sys_observed.flux!(zeros(1), sys_observed.y0) == [1.5]
+
+        # RHS algebraic assignment and duplicate RHS rejection
+        rn_rhs = Catalyst.@reaction_network begin
+            @species X(t)=1.0 Y(t)=0.5
+            @variables eff(t)
+            @equations 2.0 * X + Y ~ eff
+            eff, X --> Y
+        end
+        sys_rhs = PersoODE.ReactionSystem(rn_rhs)
+        @test sys_rhs.flux!(zeros(1), sys_rhs.y0) == [2.5]
+
+        rn_dup_rhs = Catalyst.@reaction_network begin
+            @species X(t)=1.0 Y(t)=0.5
+            @variables eff(t)
+            @equations begin
+                X ~ eff
+                Y ~ eff
+            end
+            eff, X --> Y
+        end
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn_dup_rhs)
+
+        # Multi-pass pending algebraic equation resolution
+        rn_multipass = Catalyst.@reaction_network begin
+            @species X(t)=1.0 Y(t)=0.25
+            @variables a(t) b(t)
+            @equations begin
+                0 ~ a + b - X
+                b ~ 2.0 * Y
+            end
+            a, X --> Y
+        end
+        sys_multipass = PersoODE.ReactionSystem(rn_multipass)
+        @test sys_multipass.flux!(zeros(1), sys_multipass.y0) == [0.5]
+
+        # Stuck / coupled pending algebraic equations without progress
+        rn_stuck = Catalyst.@reaction_network begin
+            @species X(t)=1.0 Y(t)=0.5
+            @variables a(t) b(t)
+            @equations begin
+                0 ~ a + b - X
+                0 ~ a - b - Y
+            end
+            a, X --> Y
+        end
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn_stuck)
+
+        # Non-linear algebraic equation rejection
+        rn_nonlinear = Catalyst.@reaction_network begin
+            @species X(t)=1.0 Y(t)=0.5
+            @variables z(t)
+            @equations 0 ~ z^2 - X
+            z, X --> Y
+        end
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn_nonlinear)
+
+        # Nonspecies variable resolved purely from initial condition / binding
+        rn_ic_only = Catalyst.@reaction_network begin
+            @parameters k=1.5
+            @species X(t)=1.0 Y(t)=0.0
+            @variables c(t)=2.0
+            k * c, X --> Y
+        end
+        sys_ic_only = PersoODE.ReactionSystem(rn_ic_only)
+        @test sys_ic_only.flux!(zeros(1), sys_ic_only.y0) == [3.0]
+
+        # Balanced boundary species (zero stoichiometry) vs unbalanced boundary species vs no dynamic species
+        rn_bc_bal = Catalyst.@reaction_network begin
+            @species X(t)=1.0 B(t)=2.0 [isbcspecies=true] Y(t)=0.0
+            1.5, X + B --> Y + B
+        end
+        sys_bc_bal = PersoODE.ReactionSystem(rn_bc_bal)
+        @test length(sys_bc_bal.y0) == 2
+        @test sys_bc_bal.flux!(zeros(1), sys_bc_bal.y0) == [3.0]
+
+        Catalyst.@species A_dyn(t)=1.0
+        Catalyst.@species B_dyn(t)=2.0 [isbcspecies=true]
+        rn_bc_unbal = Catalyst.ReactionSystem(
+            [Catalyst.Reaction(1.0, [A_dyn], [B_dyn])],
+            t;
+            name = :bc_unbal,
+            balanced_bc_check = false,
+        )
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn_bc_unbal)
+
+        rn_no_dyn = Catalyst.@reaction_network begin
+            @species B(t)=1.0 [isbcspecies=true]
+            1.0, B --> B
+        end
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn_no_dyn)
+
+        # Unsupported non-species variable without equation or default
+        rn_unsup_var = Catalyst.@reaction_network begin
+            @species X(t)=1.0 Y(t)=0.0
+            @variables u(t)
+            u, X --> Y
+        end
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn_unsup_var)
+
+        # Non-flattened nested systems, spatial systems, and Catalyst events
+        sub = Catalyst.@network_component sub begin
+            1.0, X --> Y
+        end
+        rn_nested = Catalyst.ReactionSystem(Catalyst.Reaction[], t; systems = [sub], name = :parent)
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn_nested)
+
+        Catalyst.@variables x_sp
+        Catalyst.@species U(t, x_sp) V(t, x_sp)
+        rn_spatial = Catalyst.ReactionSystem(
+            [Catalyst.Reaction(1.0, [U], [V])],
+            t;
+            spatial_ivs = [x_sp],
+            name = :spatial_sys,
+        )
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn_spatial, [1.0, 0.0])
+
+        rn_events = Catalyst.@reaction_network begin
+            @discrete_events begin
+                [1.0] => [X => X + 1]
+            end
+            1.0, X --> Y
+        end
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn_events, [1.0, 0.0])
     end
 end
