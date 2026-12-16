@@ -22,6 +22,9 @@ makedocs(
     pages = [
         "Home" => "index.md",
         "Quickstart & Variants" => "quickstart.md",
+        "Automatic sparse Jacobians" => "sparse_ad.md",
+        "Catalyst and SBML" => "catalyst.md",
+        "Events and SciML" => "events.md",
         "Theory & Formal Proofs" => "theory.md",
         "Benchmarks" => "benchmarks.md",
         "Public API" => "api.md",

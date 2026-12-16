@@ -1,0 +1,18 @@
+[deps]
+Catalyst = "479239e8-5488-4da2-87a7-35f2df7eef83"
+DiffEqCallbacks = "459566f4-90b8-5000-8ac3-15dfb0a30def"
+ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
+PersoODE = "5fa44731-dab6-49e3-b479-59b07070b19b"
+Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
+SBMLToolkit = "86080e66-c8ac-44c2-a1a0-9adaadfe4a4e"
+SciMLBase = "0bca4576-84f4-4d90-8ffe-ffa030f20462"
+SparseConnectivityTracer = "9f842d2f-2579-4b1d-911e-f412cf18a3f5"
+SparseMatrixColorings = "0a514795-09f3-496d-8182-132a7b665d35"
+
+[sources]
+PersoODE = {path = "../.."}
+
+[compat]
+DiffEqCallbacks = "4"
+Plots = "1"
+SBMLToolkit = "0.1.48"

@@ -22,6 +22,8 @@ mutable struct PERSOStats
     gradient_evaluations::Int
     partition_switches::Int
     partition_builds::Int
+    partition_cache_hits::Int
+    event_count::Int
     controller_resets::Int
     rollback_checks::Int
     negative_trial_failures::Int
@@ -76,7 +78,7 @@ function PERSOStats(
         kernel_order,
         schur_mode,
         schur_setup_seconds,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0, 0, 0,
         0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
         y_min, y_min, y_min,
@@ -128,7 +130,13 @@ function (w::OutOfPlaceFluxWrapper)(v::AbstractVector, y::AbstractVector)
     return v
 end
 
-"""Autonomous stoichiometric reaction network `dy/dt = S * w(y)`."""
+"""
+    ReactionSystem(S, flux!, y0, [groups]; dependencies=nothing, flux_jac=nothing, pools=nothing)
+
+Autonomous stoichiometric reaction network `dy/dt = S * w(y)`. Omit groups for
+one group per reaction or use `groups=:auto` to pair equal and opposite columns.
+Each row of `pools` is an invariant monitored by default in `PERSOSolver`.
+"""
 struct ReactionSystem{F, J}
     S::SparseMatrixCSC{Float64, Int}
     flux!::F
@@ -137,7 +145,12 @@ struct ReactionSystem{F, J}
     groups::Vector{Vector{Int}}
     dependencies::SparseMatrixCSC{Bool, Int}
     time_dependent::Bool
+    pools::Union{Nothing, SparseMatrixCSC{Float64, Int}}
 end
+
+# Keep the original positional constructor for previously prepared systems.
+ReactionSystem(S, f, jac, y0, groups, dependencies, time_dependent) =
+    ReactionSystem(S, f, jac, y0, groups, dependencies, time_dependent, nothing)
 
 function _to_sparse_float(S::SparseMatrixCSC{Float64, Int})
     M = copy(S)
@@ -151,6 +164,34 @@ function _to_sparse_float(S::AbstractMatrix)
     return M
 end
 
+"""
+    auto_groups(S; merge_reversible=true)
+
+Group identical stoichiometric columns in first-occurrence order. Opposite
+columns join the same group when `merge_reversible` is enabled. Empty columns
+remain independent because they carry no information about the reaction.
+"""
+auto_groups(S::AbstractMatrix; merge_reversible::Bool = true) =
+    _auto_groups(_to_sparse_float(S), merge_reversible)
+
+function _auto_groups(S, merge_reversible)
+    groups = Vector{Int}[]
+    indices = Dict{Vector{Tuple{Int,Float64}},Int}()
+    for j in axes(S, 2)
+        entries = nzrange(S, j)
+        if isempty(entries)
+            push!(groups, [j])
+            continue
+        end
+        orient = merge_reversible && S.nzval[first(entries)] < 0 ? -1.0 : 1.0
+        key = [(S.rowval[k], orient * S.nzval[k]) for k in entries]
+        i = get!(indices, key, length(groups) + 1)
+        i > length(groups) && push!(groups, Int[])
+        push!(groups[i], j)
+    end
+    return groups
+end
+
 function _validate_and_build_system(
     S::SparseMatrixCSC{Float64, Int},
     flux!,
@@ -159,6 +200,7 @@ function _validate_and_build_system(
     dependencies::SparseMatrixCSC{Bool, Int},
     flux_jac,
     time_dependent::Bool,
+    pools,
 )
     n_states, n_rxns = size(S)
     length(y0) == n_states || throw(ArgumentError("length(y0)=$(length(y0)) must match size(S,1)=$n_states"))
@@ -175,14 +217,20 @@ function _validate_and_build_system(
         end
     end
     all(seen) || throw(ArgumentError("reaction groups must partition 1:$n_rxns completely"))
-    return ReactionSystem(S, flux!, flux_jac, y0, groups, dependencies, time_dependent)
+    pool_matrix = pools === nothing ? nothing : _to_sparse_float(pools)
+    if pool_matrix !== nothing && (size(pool_matrix, 2) != n_states || !all(isfinite, nonzeros(pool_matrix)))
+        throw(ArgumentError("Invalid invariant pool dimensions or values"))
+    end
+    return ReactionSystem(S, flux!, flux_jac, y0, groups, dependencies, time_dependent, pool_matrix)
 end
 
 function ReactionSystem(
     S::AbstractMatrix,
     flux_fn,
     y0::AbstractVector{<:Real},
-    groups::Union{Nothing, AbstractVector{<:AbstractVector{<:Integer}}} = nothing;
+    positional_groups = nothing;
+    groups = positional_groups,
+    pools::Union{Nothing, AbstractMatrix} = nothing,
     dependencies::Union{Nothing, AbstractMatrix} = nothing,
     flux_jac = nothing,
     time_dependent::Bool = false,
@@ -191,7 +239,15 @@ function ReactionSystem(
     S_sp = _to_sparse_float(S)
     n_states, n_rxns = size(S_sp)
     y0_vec = Float64.(collect(y0))
-    grp_vec = groups === nothing ? [Int[i] for i in 1:n_rxns] : [Int.(collect(g)) for g in groups]
+    grp_vec = if groups === nothing
+        [Int[i] for i in 1:n_rxns]
+    elseif groups === :auto
+        _auto_groups(S_sp, true)
+    elseif groups isa AbstractVector{<:AbstractVector{<:Integer}}
+        [Int.(collect(g)) for g in groups]
+    else
+        throw(ArgumentError("groups must be nothing, :auto or a partition of reaction indices"))
+    end
     deps_sp = if dependencies === nothing
         SparseMatrixCSC{Bool, Int}((S_sp .!= 0.0)')
     elseif dependencies isa SparseMatrixCSC{Bool, Int}
@@ -200,7 +256,7 @@ function ReactionSystem(
         sparse(Bool.(dependencies .!= 0))
     end
     f_wrapped = is_inplace ? flux_fn : OutOfPlaceFluxWrapper(flux_fn)
-    return _validate_and_build_system(S_sp, f_wrapped, y0_vec, grp_vec, deps_sp, flux_jac, time_dependent)
+    return _validate_and_build_system(S_sp, f_wrapped, y0_vec, grp_vec, deps_sp, flux_jac, time_dependent, pools)
 end
 
 function ReactionSystem(;
@@ -208,7 +264,8 @@ function ReactionSystem(;
     flux = nothing,
     flux! = nothing,
     y0::AbstractVector{<:Real},
-    groups::Union{Nothing, AbstractVector{<:AbstractVector{<:Integer}}} = nothing,
+    groups = nothing,
+    pools::Union{Nothing, AbstractMatrix} = nothing,
     dependencies::Union{Nothing, AbstractMatrix} = nothing,
     flux_jac = nothing,
     time_dependent::Bool = false,
@@ -218,6 +275,7 @@ function ReactionSystem(;
     elseif flux! !== nothing
         return ReactionSystem(
             S, flux!, y0, groups;
+            pools = pools,
             dependencies = dependencies,
             flux_jac = flux_jac,
             time_dependent = time_dependent,
@@ -226,6 +284,7 @@ function ReactionSystem(;
     elseif flux !== nothing
         return ReactionSystem(
             S, flux, y0, groups;
+            pools = pools,
             dependencies = dependencies,
             flux_jac = flux_jac,
             time_dependent = time_dependent,

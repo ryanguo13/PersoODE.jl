@@ -26,7 +26,7 @@
 
 ## Installation
 
-`PersoODE.jl` requires Julia 1.10 or later and depends on `CommonSolve.jl` and three standard libraries (`LinearAlgebra`, `Printf`, `SparseArrays`). The adaptive solver extends `CommonSolve.solve`.
+`PersoODE.jl` requires Julia 1.10 or later and depends on `CommonSolve.jl`, `PrecompileTools.jl` and three standard libraries (`LinearAlgebra`, `Printf`, `SparseArrays`). The adaptive solver extends `CommonSolve.solve`.
 
 Install the registered release from Julia's General registry.
 
@@ -47,6 +47,19 @@ For local development or running the test suite:
 using Pkg
 Pkg.develop(path = "/path/to/PersoODE.jl")
 Pkg.test("PersoODE")
+```
+
+## Optional integrations
+
+- [Sparse automatic differentiation](docs/src/sparse_ad.md) builds a reusable flux Jacobian when you load `ForwardDiff`, `SparseConnectivityTracer` and `SparseMatrixColorings`. Explicit Jacobians take precedence.
+- [Catalyst and SBML](docs/src/catalyst.md) convert a reaction network to a stoichiometric matrix, grouped rates, a sparse symbolic Jacobian and conservation laws.
+- [Events and SciML](docs/src/events.md) covers native `PresetTimeEvents` and the optional `PERSO()` algorithm for discrete callbacks, interpolation and plotting.
+
+The optional packages live in a separate test environment. From the repository root, run the integration tests with
+
+```sh
+julia --project=test/extensions -e 'using Pkg; Pkg.develop(path=pwd()); Pkg.instantiate()'
+julia --project=test/extensions test/extensions/runtests.jl
 ```
 
 ## Quickstart Example

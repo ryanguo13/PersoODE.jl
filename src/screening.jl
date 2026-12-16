@@ -10,12 +10,17 @@ struct FastGroupScreen{RS<:ReactionSystem}
     system::RS
     S::SparseMatrixCSC{Float64, Int}
     scale::Vector{Float64}
-    mapping::SparseMatrixCSC{Float64, Int}
+    rxn_group::Vector{Int}
+    rxn_sign::Vector{Float64}
     factors::Vector{Float64}
-    general::Vector{Int}
+    row_slot::Vector{Int}
+    slot_group::Vector{Int}
+    slot_row::Vector{Int}
+    column::Vector{Float64}
+    touched::Vector{Int}
+    seen::Vector{Bool}
     z_c::Vector{ComplexF64}
     v_c::Vector{ComplexF64}
-    v_r::Vector{Float64}
     row_acc::Vector{Float64}
 end
 
@@ -36,19 +41,20 @@ function FastGroupScreen(system::ReactionSystem, scale::AbstractVector{<:Real})
 
     n_groups = length(system.groups)
     first = Vector{Int}(undef, n_groups)
-    rows = Int[]
-    cols = Int[]
-    signs = Float64[]
-    general = Int[]
+    rxn_group = zeros(Int, n_rxns)
+    rxn_sign = ones(n_rxns)
+    # Collinear groups use one slot each. Other groups use one slot per
+    # distinct (group, state) so cancellations occur before taking abs.
+    row_slot = zeros(Int, nnz(S))
+    slot_group = Int[]
+    slot_row = Int[]
 
     for i in 1:n_groups
         group = system.groups[i]
         c0 = group[1]
         first[i] = c0
         if length(group) == 1
-            push!(rows, i)
-            push!(cols, c0)
-            push!(signs, 1.0)
+            rxn_group[c0] = i
             continue
         end
 
@@ -89,17 +95,23 @@ function FastGroupScreen(system::ReactionSystem, scale::AbstractVector{<:Real})
         end
 
         if is_gen
-            push!(general, i)
+            slots = Dict{Int, Int}()
+            for j in group, p in nzrange(S, j)
+                row_slot[p] = get!(slots, rowval[p]) do
+                    push!(slot_group, i)
+                    push!(slot_row, rowval[p])
+                    n_groups + length(slot_row)
+                end
+            end
         else
             for k in 1:length(group)
-                push!(rows, i)
-                push!(cols, group[k])
-                push!(signs, local_signs[k])
+                rxn_group[group[k]] = i
+                rxn_sign[group[k]] = local_signs[k]
             end
         end
     end
 
-    mapping = sparse(rows, cols, signs, n_groups, n_rxns)
+    n_slots = n_groups + length(slot_row)
     factors = zeros(Float64, n_groups)
     @inbounds for i in 1:n_groups
         c0 = first[i]
@@ -119,20 +131,11 @@ function FastGroupScreen(system::ReactionSystem, scale::AbstractVector{<:Real})
 
     z_c = Vector{ComplexF64}(undef, n_states)
     v_c = Vector{ComplexF64}(undef, n_rxns)
-    v_r = Vector{Float64}(undef, n_rxns)
-    row_acc = Vector{Float64}(undef, n_states)
-
     return FastGroupScreen(
-        system,
-        S,
-        scale_vec,
-        mapping,
-        factors,
-        general,
-        z_c,
-        v_c,
-        v_r,
-        row_acc,
+        system, S, scale_vec, rxn_group, rxn_sign, factors,
+        row_slot, slot_group, slot_row, zeros(n_slots),
+        Vector{Int}(undef, n_slots), fill(false, n_slots),
+        z_c, v_c, zeros(n_slots),
     )
 end
 
@@ -179,74 +182,75 @@ function eval_full_gradient(screen::FastGroupScreen, y::AbstractVector{Float64})
     return SparseMatrixCSC{Float64, Int}(n_rxns, n_states, colptr, rowval, nzval)
 end
 
+@inline function _accumulate!(screen, count, slot, value)
+    @inbounds if screen.seen[slot]
+        screen.column[slot] += value
+    else
+        count += 1
+        screen.touched[count] = slot
+        screen.seen[slot] = true
+        screen.column[slot] = value
+    end
+    return count
+end
+
 """
     evaluate!(kap::Vector{Float64}, screen::FastGroupScreen, y::AbstractVector{Float64}; need_kappa::Bool=true)
 
 Compute `(kap, G)` at state `y`. When `need_kappa` is `false`, returns `(nothing, G)`
 without modifying `kap`.
 """
-function evaluate!(
+@inline function evaluate!(
     kap::Vector{Float64},
     screen::FastGroupScreen,
     y::AbstractVector{Float64};
     need_kappa::Bool = true,
 )
     G = eval_full_gradient(screen, y)
-    if !need_kappa
-        return (nothing, G)
-    end
+    need_kappa || return (nothing, G)
+    _classify!(kap, screen, G)
+    return (kap, G)
+end
 
+function _classify!(kap, screen, G)
     n_groups = length(screen.factors)
     length(kap) == n_groups ||
         throw(DimensionMismatch("length(kap)=$(length(kap)) must match n_groups=$n_groups"))
 
-    fill!(kap, 0.0)
-    MG = screen.mapping * G
-    mg_colptr = MG.colptr
-    mg_rowval = MG.rowval
-    mg_nzval = MG.nzval
+    S = screen.S
+    size(G) == reverse(size(S)) || throw(DimensionMismatch("Invalid flux Jacobian size"))
     scale = screen.scale
-    @inbounds for col in 1:size(MG, 2)
-        sc = scale[col]
-        for p in mg_colptr[col]:(mg_colptr[col + 1] - 1)
-            kap[mg_rowval[p]] += abs(mg_nzval[p]) * sc
+    acc = screen.row_acc
+    fill!(acc, 0.0)
+    @inbounds for j in axes(G, 2)
+        count = 0
+        for p in nzrange(G, j)
+            r = G.rowval[p]
+            group = screen.rxn_group[r]
+            if group != 0
+                count = _accumulate!(screen, count, group, screen.rxn_sign[r] * G.nzval[p])
+            else
+                for q in nzrange(S, r)
+                    count = _accumulate!(screen, count, screen.row_slot[q], S.nzval[q] * G.nzval[p])
+                end
+            end
+        end
+        for k in 1:count
+            slot = screen.touched[k]
+            acc[slot] += abs(screen.column[slot]) * scale[j]
+            screen.seen[slot] = false
         end
     end
-
-    factors = screen.factors
     @inbounds for i in 1:n_groups
-        kap[i] *= factors[i]
+        kap[i] = acc[i] * screen.factors[i]
     end
-
-    if !isempty(screen.general)
-        n_states = size(screen.S, 1)
-        row_acc = screen.row_acc
-        for i in screen.general
-            group = screen.system.groups[i]
-            SG = screen.S[:, group] * G[group, :]
-            fill!(row_acc, 0.0)
-            sg_colptr = SG.colptr
-            sg_rowval = SG.rowval
-            sg_nzval = SG.nzval
-            @inbounds for col in 1:size(SG, 2)
-                sc = scale[col]
-                for p in sg_colptr[col]:(sg_colptr[col + 1] - 1)
-                    row_acc[sg_rowval[p]] += abs(sg_nzval[p]) * sc
-                end
-            end
-            mx = 0.0
-            @inbounds for r in 1:n_states
-                v = row_acc[r] / scale[r]
-                if !isfinite(v) || v > mx
-                    mx = v
-                end
-            end
-            kap[i] = mx
-        end
+    @inbounds for k in eachindex(screen.slot_row)
+        i = screen.slot_group[k]
+        kap[i] = max(kap[i], acc[n_groups + k] / scale[screen.slot_row[k]])
     end
 
     if !all(isfinite, kap)
         throw(PERSOError("Nonfinite group time-scale proxy"))
     end
-    return (kap, G)
+    return kap
 end

@@ -52,6 +52,22 @@ jobs:
           files: lcov.info
           fail_ci_if_error: false
 
+  extensions:
+    name: Julia package extensions
+    runs-on: ubuntu-latest
+    env:
+      GKSwstype: '100'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - name: Test optional integrations together
+        run: |
+          julia --project=test/extensions -e 'using Pkg; Pkg.develop(path=pwd()); Pkg.instantiate()'
+          julia --project=test/extensions test/extensions/runtests.jl
+
   docs:
     name: Documentation
     runs-on: ubuntu-latest

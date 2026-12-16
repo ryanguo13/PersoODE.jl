@@ -1,21 +1,42 @@
 name = "PersoODE"
 uuid = "5fa44731-dab6-49e3-b479-59b07070b19b"
 authors = ["Ryan Kwok <31926419+ryanguo13@users.noreply.github.com> and contributors"]
-version = "0.1.1"
+version = "0.2.0"
 
 [deps]
 CommonSolve = "38540f10-b2f7-11e9-35d8-d573e4eb0ff2"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 
+[weakdeps]
+Catalyst = "479239e8-5488-4da2-87a7-35f2df7eef83"
+ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
+SciMLBase = "0bca4576-84f4-4d90-8ffe-ffa030f20462"
+SparseConnectivityTracer = "9f842d2f-2579-4b1d-911e-f412cf18a3f5"
+SparseMatrixColorings = "0a514795-09f3-496d-8182-132a7b665d35"
+Symbolics = "0c5d862f-8b57-4792-8d23-62f2024744c7"
+
+[extensions]
+PersoODECatalystExt = ["Catalyst", "Symbolics"]
+PersoODESciMLBaseExt = "SciMLBase"
+PersoODESparseADExt = ["ForwardDiff", "SparseConnectivityTracer", "SparseMatrixColorings"]
+
 [compat]
 Aqua = "0.8"
+Catalyst = "17"
 CommonSolve = "0.2"
+ForwardDiff = "1"
 LinearAlgebra = "1.10"
+PrecompileTools = "1"
 Printf = "1.10"
 Random = "1.10"
+SciMLBase = "2.120, 3"
 SparseArrays = "1.10"
+SparseConnectivityTracer = "1.2.3"
+SparseMatrixColorings = "0.4"
+Symbolics = "7.13"
 Test = "1.10"
 julia = "1.10"
 

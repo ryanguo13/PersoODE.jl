@@ -16,7 +16,7 @@
 
 ## Installation & Ecosystem Compatibility
 
-`PersoODE.jl` targets Julia `>= 1.10` and depends only on `CommonSolve.jl` plus Julia standard libraries (`LinearAlgebra`, `Printf`, `SparseArrays`).
+`PersoODE.jl` targets Julia `>= 1.10` and depends on `CommonSolve.jl`, `PrecompileTools.jl` and Julia standard libraries (`LinearAlgebra`, `Printf`, `SparseArrays`).
 
 Install the registered release from Julia's General registry.
 
@@ -33,6 +33,8 @@ Pkg.add(url = "https://github.com/ryanguo13/PersoODE.jl", rev = "main")
 ```
 
 Use `solve(solver, times)` for adaptive integration. It extends `CommonSolve.solve` and can be used alongside `DifferentialEquations.jl`. The in-place `CommonSolve.solve!` method handles internal Schur linear solves.
+
+Optional integrations include [automatic sparse Jacobians](sparse_ad.md), [Catalyst and SBML models](catalyst.md), and [scheduled events and SciML callbacks](events.md).
 
 ## Documentation Contents
 

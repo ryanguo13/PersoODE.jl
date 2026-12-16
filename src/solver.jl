@@ -186,12 +186,24 @@ function _validate_fixed_groups(fixed_groups, n_groups::Int)::Union{Nothing, Vec
     return chosen
 end
 
+function _prepare_system(system::ReactionSystem)
+    system.flux_jac === nothing || return system
+    ext = Base.get_extension(@__MODULE__, :PersoODESparseADExt)
+    ext === nothing && return system
+    jac = ext.prepare_jacobian(system)
+    # Traced regulators can affect rates without appearing in stoichiometry.
+    G = jac.template
+    pattern = SparseMatrixCSC(size(G)..., copy(G.colptr), copy(G.rowval), fill(true, nnz(G)))
+    return ReactionSystem(system.S, system.flux!, jac, system.y0, system.groups,
+                          system.dependencies .| pattern, system.time_dependent, system.pools)
+end
+
 function PERSOSolver(
     system::ReactionSystem,
     scale::AbstractVector{<:Real};
     config::PERSOConfig = PERSOConfig(),
     fixed_groups = nothing,
-    pools = nothing,
+    pools = system.pools,
     ledger_weights = nothing,
     linear_solver_hook = nothing,
 )
@@ -211,6 +223,7 @@ function PERSOSolver(
         throw(ArgumentError("Invalid dimensions or species scales"))
     end
 
+    system = _prepare_system(system)
     groups = [copy(g) for g in system.groups]
     n_groups = length(groups)
     fixed = _validate_fixed_groups(fixed_groups, n_groups)
@@ -351,7 +364,7 @@ function PERSOSolver(
     scale::AbstractVector{<:Real},
     config::PERSOConfig;
     fixed_groups = nothing,
-    pools = nothing,
+    pools = system.pools,
     ledger_weights = nothing,
     linear_solver_hook = nothing,
 )
@@ -1066,23 +1079,24 @@ end
     dy2::Vector{Float64},
     theta::Float64,
 )
-    ws = solver.ws
-    y_lin = ws.y_lin
+    return _dense_state!(dest, solver.ws.y_lin, solver.ws.bub, solver.config.dense_output,
+        solver.kernel_order, y, y_cand, alp, dy2, theta)
+end
+
+@inline function _dense_state!(dest, y_lin, bub, mode, kord, y, y_cand, alp, dy2, theta)
     @inbounds for i in eachindex(y, y_cand, y_lin)
         y_lin[i] = (1.0 - theta) * y[i] + theta * y_cand[i]
     end
-    if solver.config.dense_output === :linear
+    if mode === :linear
         @inbounds for i in eachindex(dest, y_lin)
             dest[i] = y_lin[i]
         end
         return dest
     end
-    bub = ws.bub
     c_bub = -theta * (1.0 - theta) * alp
     @inbounds for i in eachindex(dy2, bub)
         bub[i] = c_bub * dy2[i]
     end
-    kord = solver.kernel_order
     if kord == 0
         @inbounds for i in eachindex(dest, y_lin, bub)
             dest[i] = y_lin[i] + bub[i]
@@ -1115,17 +1129,10 @@ function _pool_error(solver::PERSOSolver, y::AbstractVector{Float64}, pool_denom
     return mx / pool_denom
 end
 
-function _pool_error_matrix(solver::PERSOSolver, mat::Matrix{Float64}, pool_denom::Float64)::Float64
-    pools = solver.pools
-    pools === nothing && return 0.0
-    mx = 0.0
-    for j in 1:size(mat, 2)
-        e = _pool_error(solver, view(mat, :, j), pool_denom)
-        if !isfinite(e) || e > mx
-            mx = e
-        end
-    end
-    return mx
+function _pool_baseline!(solver::PERSOSolver, y)
+    solver.pools === nothing && return 1.0
+    baseline = mul!(solver.ws.initial_pool, solver.pools, y)
+    return max(1e-12, maximum(abs, baseline; init=0.0))
 end
 
 """
@@ -1197,7 +1204,7 @@ function step_fixed(
 end
 
 """
-    integrate_fixed(solver::PERSOSolver, y0::AbstractVector{<:Real}, start::Real, stop::Real, steps::Integer; fixed_groups=nothing) -> PERSOSolution
+    integrate_fixed(solver::PERSOSolver, y0::AbstractVector{<:Real}, start::Real, stop::Real, steps::Integer; fixed_groups=nothing, reset_cache=false) -> PERSOSolution
 
 Integrate on a uniform fixed grid of `steps` steps from `start` to `stop` without adaptivity.
 """
@@ -1207,6 +1214,7 @@ function integrate_fixed(
     start::Real,
     stop::Real,
     steps::Integer;
+    reset_cache::Bool = false,
     fixed_groups = nothing,
 )::PERSOSolution
     steps >= 1 || throw(ArgumentError("steps must be >= 1"))
@@ -1219,7 +1227,7 @@ function integrate_fixed(
 
     fixed_ov = fixed_groups === nothing ? solver.fixed : _validate_fixed_groups(fixed_groups, solver.n_groups)
     t0 = time_ns()
-    empty!(solver.part_cache)
+    reset_cache && empty!(solver.part_cache)
     y = Float64.(collect(y0))
     n_steps = Int(steps)
     h = (stop_f - start_f) / n_steps
@@ -1254,6 +1262,7 @@ function integrate_fixed(
             part, built = _build_partition!(solver, ws.fg)
             stats.partition_seconds += (time_ns() - t_pb) * 1e-9
             stats.partition_builds += Int(built)
+            stats.partition_cache_hits += Int(!built)
 
             if !_eval_flux!(ws.w0, solver, y, stats)
                 throw(PERSOError("Fixed PERSO step failed: nonfinite_initial_flux", stats))
@@ -1329,6 +1338,7 @@ function _integrate_loop!(
     stats::PERSOStats,
     rtol::Float64,
     start_clock::UInt64,
+    events,
 )::PERSOSolution where {RS, M, FType}
     c = solver.config
     n_states = solver.n_states
@@ -1341,21 +1351,12 @@ function _integrate_loop!(
         ws.initial[i] = y[i]
     end
 
-    pool_denom = 1.0
-    if solver.pools !== nothing
-        mul!(ws.initial_pool, solver.pools, y)
-        mx_p = 0.0
-        @inbounds for i in eachindex(ws.initial_pool)
-            a = abs(ws.initial_pool[i])
-            if a > mx_p
-                mx_p = a
-            end
-        end
-        pool_denom = max(1e-12, mx_p)
-    end
-
     t = times[1]
     t_end = times[end]
+    if _apply_events!(events, y, t, t, 1.0, nothing)
+        _record_event!(solver, stats, y, ws.initial, t)
+    end
+    pool_denom = _pool_baseline!(solver, y)
     h_max = c.max_step === nothing ? (t_end - t) : min(c.max_step, t_end - t)
     out[:, 1] .= y
     out_idx = 2
@@ -1395,6 +1396,7 @@ function _integrate_loop!(
     part, built = _build_partition!(solver, ws.fg)
     stats.partition_seconds += (time_ns() - t_pb) * 1e-9
     stats.partition_builds += Int(built)
+    stats.partition_cache_hits += Int(!built)
 
     G_F_act_val, J_F_act_val = _eval_active_grad(solver, part, y, G_full)
     G_F_act::Union{Nothing, M} = G_F_act_val
@@ -1419,9 +1421,10 @@ function _integrate_loop!(
 
         # Use the same representable endpoint for the stages, dense output and clock.
         # Adding the final remainder back to t can round away from t_end.
-        remaining = t_end - t
+        t_stop = _next_stop(events, t, t_end)
+        remaining = t_stop - t
         h = min(h, h_max, remaining)
-        t_next = h == remaining ? t_end : t + h
+        t_next = h == remaining ? t_stop : min(t + h, t_stop)
         if !(t_next > t)
             throw(PERSOError("Step size underflow at t=$t, h=$h", stats))
         end
@@ -1497,6 +1500,7 @@ function _integrate_loop!(
                     part_try, built = _build_partition!(solver, ws.fg_try)
                     stats.partition_seconds += (time_ns() - t_pb) * 1e-9
                     stats.partition_builds += Int(built)
+                    stats.partition_cache_hits += Int(!built)
                 end
             end
         end
@@ -1691,6 +1695,9 @@ function _integrate_loop!(
             for k in out_idx:stop_idx
                 theta = (times[k] - t) / h
                 _eval_dense_col!(view(out, :, k), solver, y, y_cand, alp, dy2, theta)
+                # Each column belongs to this segment's pool baseline, before any jump.
+                pe = _pool_error(solver, view(out, :, k), pool_denom)
+                stats.max_committed_pool_error = max(stats.max_committed_pool_error, pe)
             end
             out_idx = stop_idx + 1
         end
@@ -1751,6 +1758,24 @@ function _integrate_loop!(
             stats.guarded_steps += 1
         end
 
+        if _apply_events!(events, y, t, snap_t, alp, dy2)
+            _record_event!(solver, stats, y, y_cand, t)
+            pool_denom = _pool_baseline!(solver, y)
+            if times[out_idx - 1] == t
+                out[:, out_idx - 1] .= y
+            end
+            # Keep the step controller and topology. Refresh all state-dependent data.
+            if t < t_end
+                _eval_flux!(ws.w0, solver, y, stats) ||
+                    throw(PERSOError("Invalid reaction flux after event at t=$t", stats))
+                G_F_act = nothing
+                fac_obj = nothing
+                has_lu_h = false
+                has_lu_fg = false
+                acc_at_refresh = stats.accepted_steps - c.group_every
+            end
+        end
+
         fac = min(5.0, 0.9 * (max(err_norm, 1e-12)^(-1.0 / solver.order)))
         if fac >= 1.25 || fac <= 0.8
             h *= fac
@@ -1777,10 +1802,6 @@ function _integrate_loop!(
     end
 
     stats.min_output = minimum(out)
-    out_pe = _pool_error_matrix(solver, out, pool_denom)
-    if out_pe > stats.max_committed_pool_error
-        stats.max_committed_pool_error = out_pe
-    end
     if solver.weights !== nothing
         diff_led = 0.0
         @inbounds for i in 1:n_states
@@ -1795,15 +1816,18 @@ function _integrate_loop!(
 end
 
 """
-    integrate(solver::PERSOSolver, times::AbstractVector{<:Real}; y0=nothing) -> PERSOSolution
+    integrate(solver::PERSOSolver, times; y0=nothing, reset_cache=false, events=nothing) -> PERSOSolution
 
 Adaptive single-step PERSO integration returning states at all requested strictly increasing `times`.
+With [`PresetTimeEvents`](@ref), output at an event time includes the state change.
 Times must remain finite and distinct after conversion to `Float64`. Throws `PERSOError`
 if the time cannot advance or the step budget runs out before the final time.
 """
 function integrate(
     solver::PERSOSolver,
     times::AbstractVector{<:Real};
+    reset_cache::Bool = false,
+    events::Union{Nothing, AbstractEvents} = nothing,
     y0::Union{Nothing, AbstractVector{<:Real}} = nothing,
 )::PERSOSolution
     t_vec = Float64.(collect(times))
@@ -1818,7 +1842,7 @@ function integrate(
     length(y) == solver.n_states || throw(ArgumentError("Invalid output times or state"))
 
     start_clock = time_ns()
-    empty!(solver.part_cache)
+    reset_cache && empty!(solver.part_cache)
     c = solver.config
     rtol = _resolve_rtol(solver)
 
@@ -1850,7 +1874,7 @@ function integrate(
 
     out = Matrix{Float64}(undef, solver.n_states, n_times)
     try
-        return _integrate_loop!(solver, t_vec, out, y, stats, rtol, start_clock)
+        return _integrate_loop!(solver, t_vec, out, y, stats, rtol, start_clock, events)
     catch err
         stats.status = :failed
         if err isa PERSOError
@@ -1867,14 +1891,16 @@ function integrate(
 end
 
 """
-    solve(solver::PERSOSolver, times::AbstractVector{<:Real}; y0=nothing) -> PERSOSolution
+    solve(solver::PERSOSolver, times; y0=nothing, reset_cache=false, events=nothing) -> PERSOSolution
 
 Alias for `integrate(solver, times; y0=y0)`.
 """
 function solve(
     solver::PERSOSolver,
     times::AbstractVector{<:Real};
+    reset_cache::Bool = false,
+    events::Union{Nothing, AbstractEvents} = nothing,
     y0::Union{Nothing, AbstractVector{<:Real}} = nothing,
 )::PERSOSolution
-    return integrate(solver, times; y0 = y0)
+    return integrate(solver, times; y0, reset_cache, events)
 end

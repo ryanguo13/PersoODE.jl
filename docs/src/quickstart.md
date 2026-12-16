@@ -53,9 +53,15 @@ println("Accepted steps: ", sol.stats.accepted_steps,
         ", max pool error: ", sol.stats.max_committed_pool_error)
 ```
 
-### Automatic Complex-Step Jacobian vs. `InPlaceFluxJacobian`
+### Choosing a flux Jacobian
 
-Passing `flux_jac = nothing` (the default) causes [`PersoODE.FastGroupScreen`](@ref) and the active-subspace Jacobian builder to compute exact complex-step derivatives (`1e-24im`) automatically whenever `flux!` supports `ComplexF64` arrays. For production or large-scale runs, wrapping a preallocated CSC sparsity template in [`InPlaceFluxJacobian`](@ref) avoids complex-step sweeps and achieves `0 B` allocation per Jacobian evaluation.
+By default, the solver computes complex-step derivatives with an imaginary perturbation of `1e-24im`. This requires analytic rates that support `ComplexF64`. Loading the [sparse AD extension](sparse_ad.md) switches the default to a preallocated colored Jacobian. An explicit [`InPlaceFluxJacobian`](@ref) takes precedence in either case.
+
+## Grouping and repeated solves
+
+Use `ReactionSystem(S, flux!, y0; groups=:auto, pools=pools)` to group equal or opposite columns and set default invariant pools. With no grouping option each reaction starts in its own group. A solver can override the system pools, including with `pools=nothing` to disable monitoring.
+
+Reuse the same solver for successive calls to `solve(solver, times; y0=new_state)`. Each new partition creates a cache entry. Previously visited partitions reuse their structural data and buffers. The per-call counters are `stats.partition_builds` and `stats.partition_cache_hits`. Pass `reset_cache=true` to clear the cache before integration. Construct a new solver when the network structure changes. Use one solver per concurrent task.
 
 ### Pools, Open-Ledger Conservation, and Integration Entry Points
 

@@ -248,6 +248,8 @@ end
 # ---------------------------------------------------------------------------
 
 @testset "PersoODE.jl Verification & Structural Proof-Match" begin
+    include("core_reuse.jl")
+    include("events.jl")
 
     @testset "0. Aqua.jl Package Quality Assurance" begin
         Aqua.test_all(PersoODE)

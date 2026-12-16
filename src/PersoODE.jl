@@ -10,9 +10,14 @@ include("positivity.jl")
 include("tableaus.jl")
 include("screening.jl")
 include("block_schur.jl")
+include("events.jl")
 include("solver.jl")
+include("precompile.jl")
 
 export ReactionSystem,
+       auto_groups,
+       PresetTimeEvents,
+       PERSO,
        InPlaceFluxJacobian,
        PERSOConfig,
        PERSOStats,
