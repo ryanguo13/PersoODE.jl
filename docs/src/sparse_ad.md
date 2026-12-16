@@ -30,8 +30,9 @@ The solver traces the flux once with `TracerSparsityDetector`. This global trace
 keeps both branches of `ifelse` and derivatives that vanish at the initial state.
 It also adds regulators to the solver's structural dependencies. The original
 `ReactionSystem` stays unchanged. Graph coloring groups species whose derivatives
-can share a direction. Each call to `flux!` with dual numbers propagates up to
-eight colors at once. The solver reuses the dual buffers and sparse matrix.
+can share a direction. Each call to `flux!` with dual numbers propagates up to twelve colors in a single pass,
+or chunks larger color counts into batches of eight. The solver precomputes per-lane
+extraction tables and reuses the dual buffers and sparse matrix.
 Copy `jac(y)` to keep a snapshot across calls. Use a separate solver per thread.
 
 ## Writing compatible fluxes
@@ -64,6 +65,7 @@ include("benchmark/sparse_ad.jl")
 
 The benchmark checks agreement with analytic derivatives and zero bytes
 allocated per warmed update. It reports median times for 11 batches of 300
-updates on 3,000 states. Setup and compilation are excluded. The speed ratio
+updates on 3,000 states (and a 1,200-state, 1,600-reaction biochemical network).
+Setup and compilation are excluded. The speed ratio
 depends on the rate law. For simple products an analytic kernel can fill the
 sparse values directly with very little arithmetic.

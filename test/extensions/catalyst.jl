@@ -80,4 +80,199 @@ end
         @test sol.stats.clipping_count == sol.stats.projection_count == 0
         @test minimum(sol.u) >= 0.0
     end
+
+    @testset "Algebraic output rules, rate aliases, and differential rejection" begin
+        # (a) Catalyst observable equation + SBML assignmentRule output quantity
+        rn_obs = Catalyst.@reaction_network begin
+            @parameters kf=2.0 kr=1.0
+            @species X(t)=1.0 Y(t)=0.0
+            @variables obs(t)
+            @equations obs ~ X + 1.2 * Y
+            (kf, kr), X <--> Y
+        end
+        sys_obs = PersoODE.ReactionSystem(rn_obs)
+        @test length(sys_obs.y0) == 2
+        @test sys_obs.S == [-1 1; 1 -1]
+        @test sys_obs.pools == [1 1]
+        @test sys_obs.flux!(zeros(2), [1.0, 0.5]) == [2.0, 0.5]
+        @test catalyst_bytes(sys_obs, zeros(2), sys_obs.y0) == (0, 0)
+
+        xml_out = """<?xml version="1.0" encoding="UTF-8"?>
+        <sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
+          <model id="output_rule_model">
+            <listOfCompartments>
+              <compartment id="c" spatialDimensions="3" size="1" constant="true"/>
+            </listOfCompartments>
+            <listOfSpecies>
+              <species id="A" compartment="c" initialAmount="1.0" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false"/>
+              <species id="B" compartment="c" initialAmount="0.0" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false"/>
+            </listOfSpecies>
+            <listOfParameters>
+              <parameter id="k" value="2.0" constant="true"/>
+              <parameter id="A_plus_1_2B" value="0.0" constant="false"/>
+            </listOfParameters>
+            <listOfRules>
+              <assignmentRule variable="A_plus_1_2B">
+                <math xmlns="http://www.w3.org/1998/Math/MathML">
+                  <apply><plus/><ci>A</ci><apply><times/><cn>1.2</cn><ci>B</ci></apply></apply>
+                </math>
+              </assignmentRule>
+            </listOfRules>
+            <listOfReactions>
+              <reaction id="r1" reversible="false">
+                <listOfReactants><speciesReference species="A" stoichiometry="1" constant="true"/></listOfReactants>
+                <listOfProducts><speciesReference species="B" stoichiometry="1" constant="true"/></listOfProducts>
+                <kineticLaw>
+                  <math xmlns="http://www.w3.org/1998/Math/MathML">
+                    <apply><times/><ci>k</ci><ci>A</ci></apply>
+                  </math>
+                </kineticLaw>
+              </reaction>
+            </listOfReactions>
+          </model>
+        </sbml>"""
+        rn_sbml_out = SBMLToolkit.ReactionSystem(SBMLToolkit.SBML.readSBMLFromString(xml_out))
+        sys_sbml_out = PersoODE.ReactionSystem(rn_sbml_out)
+        @test length(sys_sbml_out.y0) == 2
+        @test size(sys_sbml_out.S) == (2, 1)
+        @test sys_sbml_out.pools == [1 1]
+        @test catalyst_bytes(sys_sbml_out, zeros(1), sys_sbml_out.y0) == (0, 0)
+
+        # (b) Algebraic alias (nonspecies and chained SBML assignmentRule) used inside a reaction rate
+        rn_alias = Catalyst.@reaction_network begin
+            @parameters k=2.0
+            @species X(t)=1.0 Y(t)=0.5
+            @variables sub(t) eff(t)
+            @equations begin
+                sub ~ 2.0 * X + Y
+                eff ~ 3.0 * sub
+            end
+            k * eff, X --> Y
+        end
+        sys_alias = PersoODE.ReactionSystem(rn_alias)
+        @test length(sys_alias.y0) == 2
+        @test sys_alias.dependencies == Bool[1 1]
+        @test sys_alias.flux!(zeros(1), [1.0, 0.5]) == [15.0]
+        @test sys_alias.flux_jac([1.0, 0.5]) == [27.0 6.0]
+        @test catalyst_bytes(sys_alias, zeros(1), sys_alias.y0) == (0, 0)
+
+        xml_alias = """<?xml version="1.0" encoding="UTF-8"?>
+        <sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
+          <model id="alias_rule_model">
+            <listOfCompartments>
+              <compartment id="c" spatialDimensions="3" size="1" constant="true"/>
+            </listOfCompartments>
+            <listOfSpecies>
+              <species id="A" compartment="c" initialAmount="1.0" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false"/>
+              <species id="B" compartment="c" initialAmount="0.5" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false"/>
+            </listOfSpecies>
+            <listOfParameters>
+              <parameter id="k" value="2.0" constant="true"/>
+              <parameter id="eff" value="0.0" constant="false"/>
+              <parameter id="obs" value="0.0" constant="false"/>
+            </listOfParameters>
+            <listOfRules>
+              <assignmentRule variable="eff">
+                <math xmlns="http://www.w3.org/1998/Math/MathML">
+                  <apply><plus/><apply><times/><cn>2.0</cn><ci>A</ci></apply><ci>B</ci></apply>
+                </math>
+              </assignmentRule>
+              <assignmentRule variable="obs">
+                <math xmlns="http://www.w3.org/1998/Math/MathML">
+                  <apply><times/><cn>3.0</cn><ci>eff</ci></apply>
+                </math>
+              </assignmentRule>
+            </listOfRules>
+            <listOfReactions>
+              <reaction id="r1" reversible="false">
+                <listOfReactants><speciesReference species="A" stoichiometry="1" constant="true"/></listOfReactants>
+                <listOfProducts><speciesReference species="B" stoichiometry="1" constant="true"/></listOfProducts>
+                <kineticLaw>
+                  <math xmlns="http://www.w3.org/1998/Math/MathML">
+                    <apply><times/><ci>k</ci><ci>eff</ci></apply>
+                  </math>
+                </kineticLaw>
+              </reaction>
+            </listOfReactions>
+          </model>
+        </sbml>"""
+        rn_sbml_alias = SBMLToolkit.ReactionSystem(SBMLToolkit.SBML.readSBMLFromString(xml_alias))
+        sys_sbml_alias = PersoODE.ReactionSystem(rn_sbml_alias)
+        @test length(sys_sbml_alias.y0) == 2
+        @test sys_sbml_alias.pools == [1 1]
+        @test sys_sbml_alias.dependencies == Bool[1 1]
+        idx_A = argmax(sys_sbml_alias.y0)
+        idx_B = argmin(sys_sbml_alias.y0)
+        @test sys_sbml_alias.y0[idx_A] == 1.0 && sys_sbml_alias.y0[idx_B] == 0.5
+        @test sys_sbml_alias.flux!(zeros(1), sys_sbml_alias.y0) == [5.0]
+        J_sbml = sys_sbml_alias.flux_jac(sys_sbml_alias.y0)
+        @test J_sbml[1, idx_A] == 4.0 && J_sbml[1, idx_B] == 2.0
+        @test catalyst_bytes(sys_sbml_alias, zeros(1), sys_sbml_alias.y0) == (0, 0)
+
+        # (c) Rejection of genuine differential non-reaction equations (Catalyst D(Z) and SBML rateRule)
+        rn_ode = Catalyst.@reaction_network begin
+            @parameters k=1.0
+            @species X(t)=1.0 Y(t)=0.0
+            @variables Z(t)=0.0
+            @equations D(Z) ~ X - Z
+            k, X --> Y
+        end
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn_ode)
+
+        xml_rate = """<?xml version="1.0" encoding="UTF-8"?>
+        <sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
+          <model id="rate_rule_model">
+            <listOfCompartments>
+              <compartment id="c" spatialDimensions="3" size="1" constant="true"/>
+            </listOfCompartments>
+            <listOfSpecies>
+              <species id="A" compartment="c" initialAmount="1.0" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false"/>
+              <species id="B" compartment="c" initialAmount="0.0" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false"/>
+            </listOfSpecies>
+            <listOfParameters>
+              <parameter id="k" value="1.0" constant="false"/>
+            </listOfParameters>
+            <listOfRules>
+              <rateRule variable="k">
+                <math xmlns="http://www.w3.org/1998/Math/MathML">
+                  <apply><minus/><ci>A</ci><ci>k</ci></apply>
+                </math>
+              </rateRule>
+            </listOfRules>
+            <listOfReactions>
+              <reaction id="r1" reversible="false">
+                <listOfReactants><speciesReference species="A" stoichiometry="1" constant="true"/></listOfReactants>
+                <listOfProducts><speciesReference species="B" stoichiometry="1" constant="true"/></listOfProducts>
+                <kineticLaw>
+                  <math xmlns="http://www.w3.org/1998/Math/MathML">
+                    <apply><times/><ci>k</ci><ci>A</ci></apply>
+                  </math>
+                </kineticLaw>
+              </reaction>
+            </listOfReactions>
+          </model>
+        </sbml>"""
+        rn_sbml_rate = SBMLToolkit.ReactionSystem(SBMLToolkit.SBML.readSBMLFromString(xml_rate))
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn_sbml_rate)
+
+        rn_coupled = Catalyst.@reaction_network begin
+            @parameters k=1.0
+            @species X(t)=1.0 Y(t)=0.0
+            @variables a(t) b(t)
+            @equations begin
+                a ~ b + X
+                b ~ a + Y
+            end
+            k, X --> Y
+        end
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn_coupled)
+
+        rn_dyn_constraint = Catalyst.@reaction_network begin
+            @parameters k=1.0
+            @species X(t)=1.0 Y(t)=0.0
+            @equations X ~ 2.0 * Y
+            k, X --> Y
+        end
+        @test_throws ArgumentError PersoODE.ReactionSystem(rn_dyn_constraint)
+    end
 end

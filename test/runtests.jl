@@ -895,4 +895,49 @@ end
         end
         @test maximum(abs.(sol_w2sa.u .- sol_w3.u)) < 1e-3
     end
+
+    @testset "9. Zero-Init :W3 Single-Step :W2SA Fallback" begin
+        rob_scale = [1.0, 1e-4, 1.0]
+        rob_times = vcat([0.0], 10.0 .^ range(-5.0, 4.0; length = 25))
+        sys0 = _robertson_system([1.0, 0.0, 0.0])
+
+        sol_w3 = solve(
+            PERSOSolver(sys0, rob_scale, PERSOConfig(variant = :W3, rtol = 1e-5); pools = [1.0 1.0 1.0]),
+            rob_times,
+        )
+        sol_w2 = solve(
+            PERSOSolver(sys0, rob_scale, PERSOConfig(variant = :W2, rtol = 1e-5); pools = [1.0 1.0 1.0]),
+            rob_times,
+        )
+
+        @test sol_w3.stats.status == :success
+        @test sol_w3.stats.fallback_count >= 1
+        @test sol_w3.stats.clipping_count == 0 && sol_w3.stats.projection_count == 0
+        @test minimum(sol_w3.u) >= 0.0
+        @test sol_w3.stats.max_committed_pool_error <= 1e-14
+        @test maximum(abs.(sol_w3.u .- sol_w2.u) ./ rob_scale) < 2e-5
+        @test isapprox(sol_w3.u, sol_w2.u; rtol = 1e-5, atol = 1e-6)
+
+        # Strictly positive initial state takes no fallback and keeps 0 B hot-path stepping
+        sys_pos = _robertson_system([1.0, 1e-18, 1e-18])
+        solver_pos = PERSOSolver(sys_pos, rob_scale, PERSOConfig(variant = :W3, rtol = 1e-5); pools = [1.0 1.0 1.0])
+        sol_pos = solve(solver_pos, rob_times)
+        @test sol_pos.stats.status == :success
+        @test sol_pos.stats.fallback_count == 0
+        @test sol_pos.stats.clipping_count == 0 && sol_pos.stats.projection_count == 0
+        @test minimum(sol_pos.u) >= 0.0
+        @test sol_pos.stats.max_committed_pool_error <= 1e-14
+
+        y_alloc = copy(sys_pos.y0)
+        _, G_alloc = PersoODE.evaluate!(solver_pos.ws.kap, solver_pos.screen, y_alloc; need_kappa = true)
+        PersoODE._select_partition!(solver_pos.ws.fg, solver_pos, solver_pos.ws.kap, 1e-3, Int[])
+        part_alloc, _ = PersoODE._build_partition!(solver_pos, solver_pos.ws.fg)
+        st_alloc = PERSOStats(:W3, 3, 1e-5, :auto, 3, :dense, 0.0, 1e-18)
+        PersoODE._eval_flux!(solver_pos.ws.w0, solver_pos, y_alloc, st_alloc)
+        G_F_alloc, J_F_alloc = PersoODE._eval_active_grad(solver_pos, part_alloc, y_alloc, G_alloc)
+        fac_alloc = PersoODE._factor_active(solver_pos, J_F_alloc, G_F_alloc, part_alloc, 1e-3)
+        @test _measure_step_stage_pullback_alloc(
+            solver_pos, y_alloc, solver_pos.ws.w0, 1e-3, part_alloc, fac_alloc, G_F_alloc, 1e-3, st_alloc,
+        ) == 0
+    end
 end

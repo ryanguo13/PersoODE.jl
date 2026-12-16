@@ -1,13 +1,47 @@
 """Fast CSC-based group time-scale screening for PERSO adaptive splitting."""
 
+@noinline function _call_flux!(f, v::Vector{Float64}, y::Vector{Float64})::Nothing
+    f(v, y)
+    return nothing
+end
+
+@noinline function _call_flux!(f, v::Vector{Float64}, y::AbstractVector{Float64})::Nothing
+    f(v, y)
+    return nothing
+end
+
+@noinline function _call_flux_complex!(f, v::Vector{ComplexF64}, y::Vector{ComplexF64})::Nothing
+    f(v, y)
+    return nothing
+end
+
+@noinline function _call_jac_update!(u, G::SparseMatrixCSC{Float64, Int}, y::Vector{Float64})::Nothing
+    u(G, y)
+    return nothing
+end
+
+@noinline function _call_jac_update!(u, G::SparseMatrixCSC{Float64, Int}, y::AbstractVector{Float64})::Nothing
+    u(G, y)
+    return nothing
+end
+
+@noinline function _call_jac_oop_sparse(fj, y::AbstractVector{Float64})::SparseMatrixCSC{Float64, Int}
+    G = fj(y)
+    return G isa SparseMatrixCSC{Float64, Int} ? G : sparse(Float64.(G))
+end
+
 """
     FastGroupScreen(system::ReactionSystem, scale::AbstractVector{<:Real})
 
 Precomputed stoichiometric group classifier and flux Jacobian evaluator for
 fast evaluation of per-group time-scale proxies `kappa`.
 """
-struct FastGroupScreen{RS<:ReactionSystem}
-    system::RS
+struct FastGroupScreen
+    system::ReactionSystem
+    flux!::Any
+    flux_jac::Any
+    jac_template::Union{Nothing, SparseMatrixCSC{Float64, Int}}
+    jac_update!::Any
     S::SparseMatrixCSC{Float64, Int}
     scale::Vector{Float64}
     rxn_group::Vector{Int}
@@ -24,7 +58,7 @@ struct FastGroupScreen{RS<:ReactionSystem}
     row_acc::Vector{Float64}
 end
 
-function FastGroupScreen(system::ReactionSystem, scale::AbstractVector{<:Real})
+function FastGroupScreen(@nospecialize(system::ReactionSystem), scale::AbstractVector{<:Real})
     S = copy(system.S)
     dropzeros!(S)
     n_states, n_rxns = size(S)
@@ -131,8 +165,13 @@ function FastGroupScreen(system::ReactionSystem, scale::AbstractVector{<:Real})
 
     z_c = Vector{ComplexF64}(undef, n_states)
     v_c = Vector{ComplexF64}(undef, n_rxns)
+    flux! = system.flux!
+    flux_jac = system.flux_jac
+    jac_template = flux_jac isa InPlaceFluxJacobian ? (flux_jac.template::SparseMatrixCSC{Float64, Int}) : nothing
+    jac_update! = flux_jac isa InPlaceFluxJacobian ? flux_jac.update! : nothing
     return FastGroupScreen(
-        system, S, scale_vec, rxn_group, rxn_sign, factors,
+        system, flux!, flux_jac, jac_template, jac_update!,
+        S, scale_vec, rxn_group, rxn_sign, factors,
         row_slot, slot_group, slot_row, zeros(n_slots),
         Vector{Int}(undef, n_slots), fill(false, n_slots),
         z_c, v_c, zeros(n_slots),
@@ -150,16 +189,17 @@ function eval_full_gradient(screen::FastGroupScreen, y::AbstractVector{Float64})
     length(y) == n_states ||
         throw(DimensionMismatch("length(y)=$(length(y)) must match n_states=$n_states"))
 
-    fj = screen.system.flux_jac
-    if fj isa InPlaceFluxJacobian
-        return fj(y)
-    elseif fj !== nothing
-        G = fj(y)
-        return G isa SparseMatrixCSC{Float64, Int} ? G : sparse(Float64.(G))
+    if screen.jac_template !== nothing
+        G = screen.jac_template
+        _call_jac_update!(screen.jac_update!, G, y)
+        return G
+    elseif screen.flux_jac !== nothing
+        return _call_jac_oop_sparse(screen.flux_jac, y)
     end
 
     z_c = screen.z_c
     v_c = screen.v_c
+    flux! = screen.flux!
     colptr = Vector{Int}(undef, n_states + 1)
     rowval = Int[]
     nzval = Float64[]
@@ -169,7 +209,7 @@ function eval_full_gradient(screen::FastGroupScreen, y::AbstractVector{Float64})
             z_c[k] = ComplexF64(y[k], 0.0)
         end
         @inbounds z_c[j] += 1e-24im
-        screen.system.flux!(v_c, z_c)
+        _call_flux_complex!(flux!, v_c, z_c)
         @inbounds for r in 1:n_rxns
             val = imag(v_c[r]) * 1e24
             if val != 0.0

@@ -29,23 +29,23 @@ species scales appropriate to your own model in place of the vector of ones.
 ### BioModels example BIOMD0000000335
 
 The Hockin 2002 model includes one assignment rule for the reported quantity
-`IIa_plus_1_2mIIa`. It does not feed back into any reaction. For this file
-only, remove that output rule from the in-memory copy before conversion.
-The result contains all 34 dynamic species and 10 conservation laws. The
-reported quantity can be calculated from the solution as `IIa + 1.2 * mIIa`
-in the model's unit-volume compartment.
+`IIa_plus_1_2mIIa`. It does not feed back into any reaction, so
+`PersoODE.ReactionSystem` automatically ignores the pure output rule and
+retains all 34 dynamic species and 10 conservation laws. The reported quantity
+can be calculated from the solution as `IIa + 1.2 * mIIa` in the model's
+unit-volume compartment.
 
 ```julia
 using PersoODE, SBMLToolkit
-model = readSBML("BIOMD0000000335.xml", DefaultImporter())
-filter!(rule -> rule.variable != "IIa_plus_1_2mIIa", model.rules)
-sys = PersoODE.ReactionSystem(SBMLToolkit.ReactionSystem(model))
-sol = solve(PERSOSolver(sys, fill(1e-9, length(sys.y0)), PERSOConfig(variant = :W2)), 0.0:1.0:600.0)
+rn = readSBML("BIOMD0000000335.xml", ReactionSystemImporter())
+sys = PersoODE.ReactionSystem(rn)
+sol = solve(PERSOSolver(sys, fill(1e-9, length(sys.y0))), 0.0:1.0:600.0)
 ```
 
-This example uses `:W2` because `:W3` can reject its first stage at zero
-initial amounts. SBMLToolkit may warn that it could only recover the net
-rate of a reversible reaction. The net rate suffices for the deterministic ODE.
+The default `:W3` solver handles zero initial amounts automatically using a
+single-step `:W2SA` fallback when needed. SBMLToolkit may warn that it could
+only recover the net rate of a reversible reaction. The net rate suffices for
+the deterministic ODE.
 
 ## Build a network in Julia
 
@@ -79,6 +79,11 @@ you need to keep a snapshot.
   usual fallback for a missing flux Jacobian.
 
 Use a flat, autonomous, non-spatial network with fixed stoichiometry and
-numeric initial conditions. Conversion rejects additional equations, boundary
-species and embedded events. Check that SBMLToolkit represents the features of
-your file before using the converted network.
+numeric initial conditions. Acyclic algebraic assignment and output rules
+(Catalyst `@equations obs ~ expr(species, params)` or SBML `<assignmentRule>`)
+are automatically substituted into reaction rate laws when referenced and
+otherwise ignored for pure observables. Conversion rejects differential
+non-reaction equations (`D(x) ~ ...` or SBML `<rateRule>`), coupled/cyclic
+algebraic constraints, boundary species with reaction stoichiometry or no
+algebraic assignment, and embedded events. Check that SBMLToolkit represents
+the features of your file before using the converted network.

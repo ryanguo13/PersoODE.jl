@@ -40,28 +40,79 @@ end
     end
 
     @testset "Color reuse and chunk boundaries" begin
-        calls = Ref(0)
-        function rates!(v, y)
-            calls[] += 1
-            for i in eachindex(v)
-                v[i] = 0.0
-                for j in (12i-11):12i
-                    v[i] += j * y[j]^2
+        function make_group_rates!(group_size, calls)
+            return function (v, y)
+                calls[] += 1
+                for i in eachindex(v)
+                    v[i] = 0.0
+                    for j in (group_size * (i - 1) + 1):(group_size * i)
+                        v[i] += j * y[j]^2
+                    end
                 end
             end
         end
-        n = 72
-        S = sparse(1:n, cld.(1:n, 12), -ones(n))
+
+        # 12 colors fit in a single pass (SINGLE_BATCH_MAX_WIDTH = 12)
+        calls12 = Ref(0)
+        n12 = 72
+        S12 = sparse(1:n12, cld.(1:n12, 12), -ones(n12))
+        y12 = collect(1.0:n12)
+        solver12 = PERSOSolver(ReactionSystem(S12, make_group_rates!(12, calls12), zeros(n12)), ones(n12))
+        jac12 = solver12.system.flux_jac
+        @test calls12[] == 1
+        calls12[] = 0
+        @test jac12(y12) == sparse(cld.(1:n12, 12), 1:n12, 2 .* y12.^2)
+        @test calls12[] == 1
+        @test jacobian_bytes(jac12, y12) == 0
+        @test iszero(jac12(zeros(n12)))
+        @test nnz(jac12.template) == n12
+
+        # 20 colors exceed SINGLE_BATCH_MAX_WIDTH and chunk into batches of 8 (cld(20, 8) == 3)
+        calls20 = Ref(0)
+        n20 = 80
+        S20 = sparse(1:n20, cld.(1:n20, 20), -ones(n20))
+        y20 = collect(1.0:n20)
+        solver20 = PERSOSolver(ReactionSystem(S20, make_group_rates!(20, calls20), zeros(n20)), ones(n20))
+        jac20 = solver20.system.flux_jac
+        @test calls20[] == 1
+        calls20[] = 0
+        @test jac20(y20) == sparse(cld.(1:n20, 20), 1:n20, 2 .* y20.^2)
+        @test calls20[] == 3
+        @test jacobian_bytes(jac20, y20) == 0
+        @test jac20(2 .* y20) == sparse(cld.(1:n20, 20), 1:n20, 4 .* y20.^2)
+        @test iszero(jac20(zeros(n20)))
+        @test nnz(jac20.template) == n20
+
+        # Single-color fast path (N == 1)
+        single_color!(v, y) = (@inbounds for i in eachindex(v); v[i] = y[i]^2; end)
+        S1 = sparse(1:16, 1:16, -ones(16))
+        y1 = collect(1.0:16.0)
+        jac1 = PERSOSolver(ReactionSystem(S1, single_color!, y1), ones(16)).system.flux_jac
+        @test jac1(y1) == sparse(1:16, 1:16, 2 .* y1)
+        @test jacobian_bytes(jac1, y1) == 0
+    end
+
+    @testset "Multi-batch exception recovery" begin
+        fail = Ref(false)
+        function flaky!(v, y)
+            if fail[] && y[1] isa ForwardDiff.Dual
+                error("boom")
+            end
+            for i in eachindex(v)
+                v[i] = sum(j -> y[j]^2, (16 * (i - 1) + 1):(16 * i))
+            end
+        end
+        n = 32
+        S = sparse(1:n, cld.(1:n, 16), -ones(n))
         y = collect(1.0:n)
-        solver = PERSOSolver(ReactionSystem(S, rates!, zeros(n)), ones(n))
-        jac = solver.system.flux_jac
-        @test calls[] == 1
-        calls[] = 0
-        @test jac(y) == sparse(cld.(1:n, 12), 1:n, 2 .* y.^2)
-        @test calls[] == 2
+        jac = PERSOSolver(ReactionSystem(S, flaky!, y), ones(n)).system.flux_jac
+        expected = sparse(cld.(1:n, 16), 1:n, 2 .* y)
+        @test jac(y) == expected
+        fail[] = true
+        @test_throws ErrorException jac(y)
+        fail[] = false
+        @test jac(y) == expected
         @test jacobian_bytes(jac, y) == 0
-        @test iszero(jac(zeros(n)))
-        @test nnz(jac.template) == n
     end
 
     @testset "Repeated rows and columns at the batch limit" begin

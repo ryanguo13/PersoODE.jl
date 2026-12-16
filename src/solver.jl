@@ -35,6 +35,8 @@ const _GL8_WEIGHTS = (
     0.10122853629037626,
 )
 
+const _W2SA_TABLEAU = make_perso_tableau(:W2SA)
+
 """Cached fast/slow reaction-group partition with preallocated active pullback buffers."""
 struct PartitionEntry{M<:AbstractMatrix{Float64}}
     groups_list::Vector{Int}
@@ -91,6 +93,7 @@ struct PERSOWorkspace
     v_c::Vector{ComplexF64}
     row_map::Vector{Int}
     gl_xs::Matrix{Float64}
+    gl_x::Vector{Float64}
     gl_v::Vector{Float64}
     wS_led::Vector{Float64}
     initial::Vector{Float64}
@@ -134,6 +137,7 @@ function PERSOWorkspace(n_states::Int, n_rxns::Int, s_stages::Int, n_groups::Int
         Vector{ComplexF64}(undef, n_rxns),
         zeros(Int, n_rxns),
         Matrix{Float64}(undef, n_states, 8),
+        Vector{Float64}(undef, n_states),
         Vector{Float64}(undef, n_rxns),
         Vector{Float64}(undef, n_rxns),
         Vector{Float64}(undef, n_states),
@@ -143,8 +147,12 @@ function PERSOWorkspace(n_states::Int, n_rxns::Int, s_stages::Int, n_groups::Int
 end
 
 """Single-step history-free Push-Through Extent-Resolvent Stoichiometric Operator."""
-struct PERSOSolver{RS<:ReactionSystem, M<:AbstractMatrix{Float64}, FType, Hook}
-    system::RS
+struct PERSOSolver{M<:AbstractMatrix{Float64}, FType}
+    system::ReactionSystem
+    flux!::Any
+    flux_jac::Any
+    jac_template::Union{Nothing, SparseMatrixCSC{Float64, Int}}
+    jac_update!::Any
     scale::Vector{Float64}
     config::PERSOConfig
     tableau::PERSOTableau
@@ -159,15 +167,53 @@ struct PERSOSolver{RS<:ReactionSystem, M<:AbstractMatrix{Float64}, FType, Hook}
     fixed::Union{Nothing, Vector{Int}}
     pools::Union{Nothing, SparseMatrixCSC{Float64, Int}}
     weights::Union{Nothing, Vector{Float64}}
-    linear_solver_hook::Hook
+    linear_solver_hook::Any
     dense_linalg::Bool
-    screen::FastGroupScreen{RS}
+    screen::FastGroupScreen
     block_schur::Union{Nothing, StructuralBlockSchur}
     schur_setup_seconds::Float64
     kernel_order::Int
     components::Union{Nothing, Vector{Tuple{Vector{Int}, Vector{Int}}}}
     part_cache::Dict{Vector{Int}, PartitionEntry{M}}
     ws::PERSOWorkspace
+    function PERSOSolver{M, FType}(
+        @nospecialize(system::ReactionSystem),
+        @nospecialize(flux!),
+        @nospecialize(flux_jac),
+        jac_template::Union{Nothing, SparseMatrixCSC{Float64, Int}},
+        @nospecialize(jac_update!),
+        scale::Vector{Float64},
+        config::PERSOConfig,
+        tableau::PERSOTableau,
+        order::Int,
+        S::SparseMatrixCSC{Float64, Int},
+        S_dense::Union{Nothing, Matrix{Float64}},
+        S_mat::M,
+        n_states::Int,
+        n_rxns::Int,
+        groups::Vector{Vector{Int}},
+        n_groups::Int,
+        fixed::Union{Nothing, Vector{Int}},
+        pools::Union{Nothing, SparseMatrixCSC{Float64, Int}},
+        weights::Union{Nothing, Vector{Float64}},
+        @nospecialize(linear_solver_hook),
+        dense_linalg::Bool,
+        screen::FastGroupScreen,
+        block_schur::Union{Nothing, StructuralBlockSchur},
+        schur_setup_seconds::Float64,
+        kernel_order::Int,
+        components::Union{Nothing, Vector{Tuple{Vector{Int}, Vector{Int}}}},
+        part_cache::Dict{Vector{Int}, PartitionEntry{M}},
+        ws::PERSOWorkspace,
+    ) where {M<:AbstractMatrix{Float64}, FType}
+        return new{M, FType}(
+            system, flux!, flux_jac, jac_template, jac_update!,
+            scale, config, tableau, order, S, S_dense, S_mat,
+            n_states, n_rxns, groups, n_groups, fixed, pools, weights,
+            linear_solver_hook, dense_linalg, screen, block_schur,
+            schur_setup_seconds, kernel_order, components, part_cache, ws,
+        )
+    end
 end
 
 function _validate_fixed_groups(fixed_groups, n_groups::Int)::Union{Nothing, Vector{Int}}
@@ -186,7 +232,7 @@ function _validate_fixed_groups(fixed_groups, n_groups::Int)::Union{Nothing, Vec
     return chosen
 end
 
-function _prepare_system(system::ReactionSystem)
+function _prepare_system(@nospecialize(system::ReactionSystem))
     system.flux_jac === nothing || return system
     ext = Base.get_extension(@__MODULE__, :PersoODESparseADExt)
     ext === nothing && return system
@@ -199,13 +245,13 @@ function _prepare_system(system::ReactionSystem)
 end
 
 function PERSOSolver(
-    system::ReactionSystem,
+    @nospecialize(system::ReactionSystem),
     scale::AbstractVector{<:Real};
     config::PERSOConfig = PERSOConfig(),
-    fixed_groups = nothing,
-    pools = system.pools,
-    ledger_weights = nothing,
-    linear_solver_hook = nothing,
+    @nospecialize(fixed_groups = nothing),
+    @nospecialize(pools = system.pools),
+    @nospecialize(ledger_weights = nothing),
+    @nospecialize(linear_solver_hook = nothing),
 )
     if system.time_dependent
         throw(ArgumentError("Autonomous flows only; time-dependent models are excluded"))
@@ -298,11 +344,20 @@ function PERSOSolver(
         mul!(ws.wS_led, transpose(S), weights_vec)
     end
 
+    flux! = system.flux!
+    flux_jac = system.flux_jac
+    jac_template = flux_jac isa InPlaceFluxJacobian ? (flux_jac.template::SparseMatrixCSC{Float64, Int}) : nothing
+    jac_update! = flux_jac isa InPlaceFluxJacobian ? flux_jac.update! : nothing
+
     if dense_linalg
         M = Matrix{Float64}
         FType = LU{Float64, Matrix{Float64}, Vector{Int}}
-        return PERSOSolver{typeof(system), M, FType, typeof(linear_solver_hook)}(
+        return PERSOSolver{M, FType}(
             system,
+            flux!,
+            flux_jac,
+            jac_template,
+            jac_update!,
             scale_vec,
             config,
             tableau,
@@ -330,8 +385,12 @@ function PERSOSolver(
     else
         M = SparseMatrixCSC{Float64, Int}
         FType = SchurFactor
-        return PERSOSolver{typeof(system), M, FType, typeof(linear_solver_hook)}(
+        return PERSOSolver{M, FType}(
             system,
+            flux!,
+            flux_jac,
+            jac_template,
+            jac_update!,
             scale_vec,
             config,
             tableau,
@@ -360,13 +419,13 @@ function PERSOSolver(
 end
 
 function PERSOSolver(
-    system::ReactionSystem,
+    @nospecialize(system::ReactionSystem),
     scale::AbstractVector{<:Real},
     config::PERSOConfig;
-    fixed_groups = nothing,
-    pools = system.pools,
-    ledger_weights = nothing,
-    linear_solver_hook = nothing,
+    @nospecialize(fixed_groups = nothing),
+    @nospecialize(pools = system.pools),
+    @nospecialize(ledger_weights = nothing),
+    @nospecialize(linear_solver_hook = nothing),
 )
     return PERSOSolver(
         system,
@@ -471,7 +530,7 @@ function _select_partition!(
     return fg_out
 end
 
-function _build_partition!(solver::PERSOSolver{RS, M}, fast_groups::Vector{Int})::Tuple{PartitionEntry{M}, Bool} where {RS, M}
+function _build_partition!(solver::PERSOSolver{M}, fast_groups::Vector{Int})::Tuple{PartitionEntry{M}, Bool} where {M}
     cached = get(solver.part_cache, fast_groups, nothing)
     if cached !== nothing
         return (cached, false)
@@ -592,7 +651,7 @@ function _eval_flux!(
     t0 = time_ns()
     ok = true
     try
-        solver.system.flux!(v, y)
+        _call_flux!(solver.flux!, v, y)
     catch err
         if err isa DomainError || err isa DivideError || err isa InexactError
             ok = false
@@ -658,12 +717,25 @@ function _extract_submatrix!(
     return dest
 end
 
+@noinline function _call_jac_extract!(
+    G_F_act::Matrix{Float64},
+    fj,
+    y::Vector{Float64},
+    f_cols::Vector{Int},
+    f_act::Vector{Int},
+    row_map::Vector{Int},
+)::Nothing
+    g_full = fj(y)
+    _extract_submatrix!(G_F_act, g_full, f_cols, f_act, row_map)
+    return nothing
+end
+
 function _eval_active_grad(
-    solver::PERSOSolver{RS, M},
+    solver::PERSOSolver{M},
     part::PartitionEntry{M},
     y::Vector{Float64},
     G_full_cached = nothing,
-)::Tuple{M, M} where {RS, M}
+)::Tuple{M, M} where {M}
     f_cols = part.f_cols
     f_act = part.f_active
     n_f = length(f_cols)
@@ -694,9 +766,9 @@ function _eval_active_grad(
         end
     end
 
-    fj = solver.system.flux_jac
-    if fj !== nothing
-        g_full = fj(y)
+    if solver.jac_template !== nothing
+        g_full = solver.jac_template
+        _call_jac_update!(solver.jac_update!, g_full, y)
         if solver.dense_linalg
             G_F_act = part.G_F_act_dense
             J_F_act = part.J_F_act_dense
@@ -704,7 +776,21 @@ function _eval_active_grad(
             mul!(J_F_act, part.S_F_act, G_F_act)
             return (G_F_act, J_F_act)
         else
-            g_sp = g_full isa SparseMatrixCSC{Float64, Int} ? g_full : sparse(Float64.(g_full))
+            G_F_act = g_full[f_cols, f_act]
+            dropzeros!(G_F_act)
+            J_F_act = part.S_F_act * G_F_act
+            dropzeros!(J_F_act)
+            return (G_F_act, J_F_act)
+        end
+    elseif solver.flux_jac !== nothing
+        if solver.dense_linalg
+            G_F_act = part.G_F_act_dense
+            J_F_act = part.J_F_act_dense
+            _call_jac_extract!(G_F_act, solver.flux_jac, y, f_cols, f_act, solver.ws.row_map)
+            mul!(J_F_act, part.S_F_act, G_F_act)
+            return (G_F_act, J_F_act)
+        else
+            g_sp = _call_jac_oop_sparse(solver.flux_jac, y)
             G_F_act = g_sp[f_cols, f_act]
             dropzeros!(G_F_act)
             J_F_act = part.S_F_act * G_F_act
@@ -716,6 +802,7 @@ function _eval_active_grad(
     # Complex-step Jacobian restricted strictly to active fast coordinates A_F
     z_c = solver.ws.z_c
     v_c = solver.ws.v_c
+    flux! = solver.flux!
     n_states = solver.n_states
     if solver.dense_linalg
         G_F_act = part.G_F_act_dense
@@ -725,7 +812,7 @@ function _eval_active_grad(
                 z_c[k] = ComplexF64(y[k], 0.0)
             end
             @inbounds z_c[f_act[j]] += 1e-24im
-            solver.system.flux!(v_c, z_c)
+            _call_flux_complex!(flux!, v_c, z_c)
             @inbounds for i in 1:n_f
                 G_F_act[i, j] = imag(v_c[f_cols[i]]) * 1e24
             end
@@ -742,7 +829,7 @@ function _eval_active_grad(
                 z_c[k] = ComplexF64(y[k], 0.0)
             end
             @inbounds z_c[f_act[j]] += 1e-24im
-            solver.system.flux!(v_c, z_c)
+            _call_flux_complex!(flux!, v_c, z_c)
             @inbounds for i in 1:n_f
                 val = imag(v_c[f_cols[i]]) * 1e24
                 if val != 0.0
@@ -760,15 +847,16 @@ function _eval_active_grad(
 end
 
 function _factor_active(
-    solver::PERSOSolver{RS, M, FType},
+    solver::PERSOSolver{M, FType},
     J_F_act::M,
     G_F_act::M,
     part::PartitionEntry{M},
-    h::Float64,
-)::Union{Nothing, FType} where {RS, M, FType}
+    h::Float64;
+    gamma::Float64 = solver.tableau.gamma,
+)::Union{Nothing, FType} where {M, FType}
     n_act = length(part.f_active)
     n_act == 0 && return nothing
-    gam = solver.tableau.gamma
+    gam = gamma
     if solver.dense_linalg
         W_act = part.W_act_dense
         c_bdf = gam * h
@@ -803,23 +891,33 @@ function _factor_active(
     end
 end
 
+@noinline function _call_linear_hook!(
+    hook,
+    z_act::Vector{Float64},
+    r_act::Vector{Float64},
+    f_active::Vector{Int},
+)::Nothing
+    z_new = hook(z_act, r_act, f_active)
+    if z_new !== z_act
+        copyto!(z_act, z_new)
+    end
+    return nothing
+end
+
 @inline function _solve_active!(
     z_act::Vector{Float64},
-    solver::PERSOSolver{RS, M, FType},
+    solver::PERSOSolver{M, FType},
     fac_obj::FType,
     r_act::Vector{Float64},
     part::PartitionEntry{M},
-)::Vector{Float64} where {RS, M, FType}
+)::Vector{Float64} where {M, FType}
     if solver.dense_linalg
         ldiv!(z_act, fac_obj, r_act)
     else
         solve!(z_act, fac_obj, r_act)
     end
     if solver.linear_solver_hook !== nothing
-        z_new = solver.linear_solver_hook(z_act, r_act, part.f_active)
-        if z_new !== z_act
-            copyto!(z_act, z_new)
-        end
+        _call_linear_hook!(solver.linear_solver_hook, z_act, r_act, part.f_active)
     end
     return z_act
 end
@@ -883,7 +981,7 @@ function _guard_state_only!(
 end
 
 function _step_stage_pullback!(
-    solver::PERSOSolver{RS, M, FType},
+    solver::PERSOSolver{M, FType},
     y::Vector{Float64},
     w0::Vector{Float64},
     h::Float64,
@@ -891,9 +989,9 @@ function _step_stage_pullback!(
     fac_obj::Union{Nothing, FType},
     G_F_act::Union{Nothing, M},
     lu_h::Float64,
-    stats::PERSOStats,
-)::Tuple{Bool, Symbol, Float64, Float64} where {RS, M, FType}
-    tab = solver.tableau
+    stats::PERSOStats;
+    tab::PERSOTableau = solver.tableau,
+)::Tuple{Bool, Symbol, Float64, Float64} where {M, FType}
     s_stages = tab.stages
     gam = tab.gamma
     A_u = tab.A_u
@@ -1331,7 +1429,7 @@ function integrate_fixed(
 end
 
 function _integrate_loop!(
-    solver::PERSOSolver{RS, M, FType},
+    solver::PERSOSolver{M, FType},
     times::Vector{Float64},
     out::Matrix{Float64},
     y::Vector{Float64},
@@ -1339,7 +1437,7 @@ function _integrate_loop!(
     rtol::Float64,
     start_clock::UInt64,
     events,
-)::PERSOSolution where {RS, M, FType}
+)::PERSOSolution where {M, FType}
     c = solver.config
     n_states = solver.n_states
     n_groups = solver.n_groups
@@ -1410,6 +1508,7 @@ function _integrate_loop!(
     has_lu_fg = false
     empty!(ws.lu_fg)
     consecutive_rejections = 0
+    use_zero_fallback = false
 
     for _ in 1:c.max_steps
         if t == t_end
@@ -1418,6 +1517,9 @@ function _integrate_loop!(
         if (time_ns() - start_clock) * 1e-9 > c.timeout
             throw(PERSOError("PERSO trajectory exceeded $(c.timeout)s limit", stats))
         end
+
+        tab_use = use_zero_fallback ? _W2SA_TABLEAU : solver.tableau
+        step_order = tab_use.order
 
         # Use the same representable endpoint for the stages, dense output and clock.
         # Adding the final remainder back to t can round away from t_end.
@@ -1533,7 +1635,7 @@ function _integrate_loop!(
             t_lu = time_ns()
             sing_fail = false
             try
-                fac_obj = _factor_active(solver, J_F_act, G_F_act::M, part_try, h)
+                fac_obj = _factor_active(solver, J_F_act, G_F_act::M, part_try, h; gamma = tab_use.gamma)
             catch err
                 if err isa LinearAlgebra.SingularException || err isa LinearAlgebra.LAPACKException
                     sing_fail = true
@@ -1562,7 +1664,8 @@ function _integrate_loop!(
         end
 
         ok, reject_reason, alp, tau = _step_stage_pullback!(
-            solver, y, ws.w0, h, part_try, fac_obj, G_F_act, has_lu_h ? lu_h : h, stats
+            solver, y, ws.w0, h, part_try, fac_obj, G_F_act, has_lu_h ? lu_h : h, stats;
+            tab = tab_use,
         )
 
         err_norm = NaN
@@ -1645,8 +1748,18 @@ function _integrate_loop!(
             if consecutive_rejections >= c.max_rejections
                 throw(PERSOError("Exceeded max_rejections=$(c.max_rejections) ($(reject_reason))", stats))
             end
+            if !use_zero_fallback &&
+               solver.order == 3 &&
+               (reject_reason === :negative_zero_species_stage ||
+                reject_reason === :negative_zero_species_commit) &&
+               any(iszero, y)
+                use_zero_fallback = true
+                fac_obj = nothing
+                has_lu_h = false
+                continue
+            end
             if reject_reason === :local_error_budget && isfinite(err_norm)
-                h *= max(0.2, 0.9 * (err_norm^(-1.0 / solver.order)))
+                h *= max(0.2, 0.9 * (err_norm^(-1.0 / step_order)))
             else
                 h *= 0.5
             end
@@ -1666,7 +1779,7 @@ function _integrate_loop!(
             int4 = 0.0
             @inbounds for q in 1:4
                 theta = (_GL4_NODES[q] + 1.0) * 0.5
-                col_q = view(ws.gl_xs, :, q)
+                col_q = ws.gl_x
                 _eval_dense_col!(col_q, solver, y, y_cand, alp, dy2, theta)
                 _eval_flux!(ws.gl_v, solver, col_q, stats) ||
                     throw(PERSOError("Nonfinite reaction flux", stats))
@@ -1677,7 +1790,7 @@ function _integrate_loop!(
             int8 = 0.0
             @inbounds for q in 1:8
                 theta = (_GL8_NODES[q] + 1.0) * 0.5
-                col_q = view(ws.gl_xs, :, q)
+                col_q = ws.gl_x
                 _eval_dense_col!(col_q, solver, y, y_cand, alp, dy2, theta)
                 _eval_flux!(ws.gl_v, solver, col_q, stats) ||
                     throw(PERSOError("Nonfinite reaction flux", stats))
@@ -1739,6 +1852,12 @@ function _integrate_loop!(
         jac_fresh = false
         consecutive_rejections = 0
         stats.accepted_steps += 1
+        if use_zero_fallback
+            stats.fallback_count += 1
+            use_zero_fallback = false
+            fac_obj = nothing
+            has_lu_h = false
+        end
 
         ymin = _vec_min(y)
         if ymin < stats.min_accepted_internal
@@ -1768,6 +1887,7 @@ function _integrate_loop!(
             if t < t_end
                 _eval_flux!(ws.w0, solver, y, stats) ||
                     throw(PERSOError("Invalid reaction flux after event at t=$t", stats))
+                use_zero_fallback = false
                 G_F_act = nothing
                 fac_obj = nothing
                 has_lu_h = false
@@ -1776,7 +1896,7 @@ function _integrate_loop!(
             end
         end
 
-        fac = min(5.0, 0.9 * (max(err_norm, 1e-12)^(-1.0 / solver.order)))
+        fac = min(5.0, 0.9 * (max(err_norm, 1e-12)^(-1.0 / step_order)))
         if fac >= 1.25 || fac <= 0.8
             h *= fac
         end
@@ -1838,7 +1958,7 @@ function integrate(
         t_vec[i + 1] > t_vec[i] || throw(ArgumentError("Invalid output times or state"))
     end
 
-    y = y0 === nothing ? copy(solver.system.y0) : Float64.(collect(y0))
+    y = y0 === nothing ? copy(solver.system.y0::Vector{Float64}) : Float64.(collect(y0))
     length(y) == solver.n_states || throw(ArgumentError("Invalid output times or state"))
 
     start_clock = time_ns()

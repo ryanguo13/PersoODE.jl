@@ -194,13 +194,13 @@ end
 
 function _validate_and_build_system(
     S::SparseMatrixCSC{Float64, Int},
-    flux!,
+    @nospecialize(flux!),
     y0::Vector{Float64},
     groups::Vector{Vector{Int}},
     dependencies::SparseMatrixCSC{Bool, Int},
-    flux_jac,
+    @nospecialize(flux_jac),
     time_dependent::Bool,
-    pools,
+    @nospecialize(pools),
 )
     n_states, n_rxns = size(S)
     length(y0) == n_states || throw(ArgumentError("length(y0)=$(length(y0)) must match size(S,1)=$n_states"))
@@ -226,13 +226,13 @@ end
 
 function ReactionSystem(
     S::AbstractMatrix,
-    flux_fn,
+    @nospecialize(flux_fn),
     y0::AbstractVector{<:Real},
-    positional_groups = nothing;
-    groups = positional_groups,
-    pools::Union{Nothing, AbstractMatrix} = nothing,
-    dependencies::Union{Nothing, AbstractMatrix} = nothing,
-    flux_jac = nothing,
+    @nospecialize(positional_groups = nothing);
+    @nospecialize(groups = positional_groups),
+    @nospecialize(pools::Union{Nothing, AbstractMatrix} = nothing),
+    @nospecialize(dependencies::Union{Nothing, AbstractMatrix} = nothing),
+    @nospecialize(flux_jac = nothing),
     time_dependent::Bool = false,
     is_inplace::Bool = true,
 )
@@ -261,13 +261,13 @@ end
 
 function ReactionSystem(;
     S::AbstractMatrix,
-    flux = nothing,
-    flux! = nothing,
+    @nospecialize(flux = nothing),
+    @nospecialize(flux! = nothing),
     y0::AbstractVector{<:Real},
-    groups = nothing,
-    pools::Union{Nothing, AbstractMatrix} = nothing,
-    dependencies::Union{Nothing, AbstractMatrix} = nothing,
-    flux_jac = nothing,
+    @nospecialize(groups = nothing),
+    @nospecialize(pools::Union{Nothing, AbstractMatrix} = nothing),
+    @nospecialize(dependencies::Union{Nothing, AbstractMatrix} = nothing),
+    @nospecialize(flux_jac = nothing),
     time_dependent::Bool = false,
 )
     if flux! !== nothing && flux !== nothing
