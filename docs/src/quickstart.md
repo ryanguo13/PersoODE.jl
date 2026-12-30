@@ -61,7 +61,12 @@ By default, the solver computes complex-step derivatives with an imaginary pertu
 
 Use `ReactionSystem(S, flux!, y0; groups=:auto, pools=pools)` to group equal or opposite columns and set default invariant pools. With no grouping option each reaction starts in its own group. A solver can override the system pools, including with `pools=nothing` to disable monitoring.
 
-Reuse the same solver for successive calls to `solve(solver, times; y0=new_state)`. Each new partition creates a cache entry. Previously visited partitions reuse their structural data and buffers. The per-call counters are `stats.partition_builds` and `stats.partition_cache_hits`. Pass `reset_cache=true` to clear the cache before integration. Construct a new solver when the network structure changes. Use one solver per concurrent task.
+Reuse the same solver for successive calls to `solve(solver, times; y0=new_state)`. Each new partition creates a cache entry. Previously visited partitions reuse their structural data and buffers. The per-call counters are `stats.partition_builds` and `stats.partition_cache_hits`. Pass `reset_cache=true` to clear the cache before integration. Construct a new solver when the network structure changes.
+
+Use one solver per concurrent task. Solvers built from the same system each
+own their in-place Jacobian matrix and any sparse AD work buffers. They reuse
+the rate and Jacobian update functions. If your functions capture mutable
+data, give each task its own data or synchronize access.
 
 ### Pools, Open-Ledger Conservation, and Integration Entry Points
 

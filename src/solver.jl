@@ -232,16 +232,30 @@ function _validate_fixed_groups(fixed_groups, n_groups::Int)::Union{Nothing, Vec
     return chosen
 end
 
+# Generated kernels and user callbacks are reused. Updates with internal
+# workspaces (e.g. colored AD) specialize this hook to isolate their scratch.
+_solver_jacobian_update(@nospecialize(update!)) = update!
+
 function _prepare_system(@nospecialize(system::ReactionSystem))
-    system.flux_jac === nothing || return system
-    ext = Base.get_extension(@__MODULE__, :PersoODESparseADExt)
-    ext === nothing && return system
-    jac = ext.prepare_jacobian(system)
-    # Traced regulators can affect rates without appearing in stoichiometry.
-    G = jac.template
-    pattern = SparseMatrixCSC(size(G)..., copy(G.colptr), copy(G.rowval), fill(true, nnz(G)))
+    jac = system.flux_jac
+    dependencies = system.dependencies
+    if jac isa InPlaceFluxJacobian
+        # The solver and its screen share one private matrix. Preserve any
+        # constant entries that the update function leaves untouched.
+        jac = InPlaceFluxJacobian(copy(jac.template), _solver_jacobian_update(jac.update!))
+    elseif jac === nothing
+        ext = Base.get_extension(@__MODULE__, :PersoODESparseADExt)
+        ext === nothing && return system
+        jac = ext.prepare_jacobian(system)
+        # Traced regulators can affect rates without appearing in stoichiometry.
+        G = jac.template
+        pattern = SparseMatrixCSC(size(G)..., copy(G.colptr), copy(G.rowval), fill(true, nnz(G)))
+        dependencies = dependencies .| pattern
+    else
+        return system
+    end
     return ReactionSystem(system.S, system.flux!, jac, system.y0, system.groups,
-                          system.dependencies .| pattern, system.time_dependent, system.pools)
+                          dependencies, system.time_dependent, system.pools)
 end
 
 function PERSOSolver(

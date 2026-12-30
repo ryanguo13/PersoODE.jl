@@ -61,6 +61,20 @@ end
     @test_throws ArgumentError FastGroupScreen(sys_nc, [1.0, 0.0])
 end
 
+@testset "Each solver owns its in-place Jacobian" begin
+    S = reshape([-1.0, 1.0], 2, 1)
+    flux!(v, y) = (v[1] = y[1]^2 + 3y[2])
+    jac = InPlaceFluxJacobian(sparse([1.0 3.0]), (G, y) -> (G[1, 1] = 2y[1]; G))
+    sys = ReactionSystem(S, flux!, ones(2); flux_jac = jac)
+    a, b = PERSOSolver(sys, ones(2)), PERSOSolver(sys, ones(2))
+    Ga = PersoODE.eval_full_gradient(a.screen, [1.0, 0.0])
+    Gb = PersoODE.eval_full_gradient(b.screen, [3.0, 0.0])
+    @test Ga == [2.0 3.0]
+    @test Gb == [6.0 3.0]
+    @test jac.template == [1.0 3.0]
+    @test _screen_bytes(zeros(1), a.screen, sys.y0) == 0
+end
+
 @testset "InPlaceFluxJacobian and complex-step refresh in adaptive solve" begin
     # Small (<= 64, dense) system with group_every > jac_refresh so G_full_cached === nothing branch runs
     S_s = sparse([-1.0 1.0; 1.0 -1.0])

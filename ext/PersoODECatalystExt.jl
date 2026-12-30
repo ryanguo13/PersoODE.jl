@@ -3,7 +3,7 @@ module PersoODECatalystExt
 import Catalyst
 import PersoODE
 import Symbolics
-using SparseArrays: SparseMatrixCSC, findnz, nonzeros
+using SparseArrays: SparseMatrixCSC, findnz, nonzeros, rowvals
 
 # Normalize keys once at setup. Numeric vectors follow Catalyst's ordering.
 function set_values!(values, vars, input, label)
@@ -48,10 +48,37 @@ function (kernel::Kernel)(out, y)
     return out
 end
 
+struct SparseJacKernel{K}
+    update!::K
+end
+
+function (kernel::SparseJacKernel)(G, y)
+    kernel.update!(nonzeros(G), y)
+    return G
+end
+
 function compile_kernel(expressions, species, params, p)
     _, evaluate! = Symbolics.build_function(expressions, species, params;
-        expression = Val(false), iip_config = (false, true))
+        expression = Val(false), iip_config = (false, true), cse = true)
     return Kernel(evaluate!, p)
+end
+
+function _nonempty_row_mask(A::SparseMatrixCSC)
+    mask = falses(size(A, 1))
+    rows = rowvals(A)
+    vals = nonzeros(A)
+    for k in eachindex(rows, vals)
+        iszero(vals[k]) || (mask[rows[k]] = true)
+    end
+    return mask
+end
+
+function _nonempty_row_mask(A::AbstractMatrix)
+    mask = falses(size(A, 1))
+    for j in axes(A, 2), i in axes(A, 1)
+        iszero(A[i, j]) || (mask[i] = true)
+    end
+    return mask
 end
 
 function _contains_derivative(ex)
@@ -101,10 +128,8 @@ function _extract_algebraic_rules(rn, all_species, params, S_full)
             throw(ArgumentError("Differential non-reaction equations are not supported: $eq"))
     end
 
-    stoich_species = Set{Any}()
-    for (i, s) in enumerate(all_species)
-        iszero(@view S_full[i, :]) || push!(stoich_species, Symbolics.unwrap(s))
-    end
+    has_stoich = _nonempty_row_mask(S_full)
+    stoich_species = Set{Any}(Symbolics.unwrap(all_species[i]) for i in eachindex(all_species) if has_stoich[i])
     param_set = Set{Any}(Symbolics.unwrap(k) for k in params)
 
     alg_candidates = Set{Any}(Symbolics.unwrap(v) for v in Catalyst.nonspecies(rn))
@@ -218,7 +243,7 @@ function PersoODE.ReactionSystem(rn::Catalyst.ReactionSystem, u0 = nothing, p = 
         laws = Catalyst.conservationlaws(rn)
         if !isempty(laws) && length(keep_idx) < length(all_species)
             laws = laws[:, keep_idx]
-            keep_rows = [r for r in axes(laws, 1) if !iszero(@view laws[r, :])]
+            keep_rows = findall(_nonempty_row_mask(laws))
             laws = laws[keep_rows, :]
         end
         pools = isempty(laws) ? nothing : laws
@@ -247,10 +272,7 @@ function PersoODE.ReactionSystem(rn::Catalyst.ReactionSystem, u0 = nothing, p = 
         derivatives = Symbolics.sparsejacobian_vals(rates, dynamic_species, rows, cols)
         template = SparseMatrixCSC{Float64, Int}(dependencies)
         update! = compile_kernel(derivatives, dynamic_species, params, parameters)
-        PersoODE.InPlaceFluxJacobian(template, (G, y) -> begin
-            update!(nonzeros(G), y)
-            return G
-        end)
+        PersoODE.InPlaceFluxJacobian(template, SparseJacKernel(update!))
     end
     return PersoODE.ReactionSystem(S, flux!, y0, groups; dependencies, flux_jac, pools)
 end

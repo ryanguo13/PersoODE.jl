@@ -26,6 +26,24 @@ end
         @test sys.flux_jac(sys.y0) == [3 0; 0 1]
         @test nnz(sys.flux_jac.template) == 2
         @test catalyst_bytes(sys, zeros(2), sys.y0) == (0, 0)
+
+        @testset "Solver-local symbolic Jacobians" begin
+            a = PERSOSolver(sys, ones(2))
+            b = PERSOSolver(sys, ones(2))
+            @test a.jac_update! === b.jac_update! === sys.flux_jac.update!
+            @test a.jac_template === a.screen.jac_template === a.system.flux_jac.template
+            @test b.jac_template === b.screen.jac_template === b.system.flux_jac.template
+            # Hold the actual matrices across interleaved updates, without copying.
+            G0 = sys.flux_jac(sys.y0)
+            Ga = PersoODE.eval_full_gradient(a.screen, [2.0, 1.0])
+            Gb = b.system.flux_jac([4.0, 1.0])
+            @test G0 == [3 0; 0 1]
+            @test Ga == [6 0; 0 1]
+            @test Gb == [12 0; 0 1]
+            @test catalyst_bytes(a.system, zeros(2), sys.y0) == (0, 0)
+            @test Gb == [12 0; 0 1]
+        end
+
         mapped = PersoODE.ReactionSystem(rn, [:Y => 0.2], Dict(:k => 4.0))
         @test mapped.y0 == [1.0, 0.2]
         @test mapped.flux!(zeros(2), mapped.y0) == [2.0, 0.2]
@@ -72,6 +90,7 @@ end
         @test isnothing(sys.pools)
         @test sys.flux!(zeros(1), sys.y0) == [6.0]
         @test nnz(sys.flux_jac(sys.y0)) == 0
+        @test catalyst_bytes(sys, zeros(1), sys.y0) == (0, 0)
     end
 
     @testset "SBML Level 3 file to trajectory" begin
@@ -423,5 +442,43 @@ end
             1.0, X --> Y
         end
         @test_throws ArgumentError PersoODE.ReactionSystem(rn_events, [1.0, 0.0])
+    end
+
+    @testset "Shared nonlinear subexpressions and algebraic aliases (CSE)" begin
+        ext = Base.get_extension(PersoODE, :PersoODECatalystExt)
+        t = Catalyst.default_t()
+        Catalyst.@parameters v1=2.0 v2=3.0 v3=4.0 K1=1.5 K2=2.5
+        Catalyst.@species X(t)=1.2 Y(t)=0.8 Z(t)=0.3
+        Catalyst.@variables denom(t) inv_d(t)
+
+        rxs = [
+            Catalyst.Reaction(v1 * X * inv_d, [X], [Y]; only_use_rate = true),
+            Catalyst.Reaction(v2 * Y * inv_d, [Y], [Z]; only_use_rate = true),
+            Catalyst.Reaction(v3 * X * Y * inv_d^2, [X, Y], [Z], [1, 1], [2]; only_use_rate = true),
+        ]
+        rn = Catalyst.ReactionSystem(
+            rxs, t, [X, Y, Z], [v1, v2, v3, K1, K2];
+            observed = [denom ~ 1.0 + X^2 / K1 + Y / K2, inv_d ~ 1.0 / denom],
+            name = :shared_denom_sys,
+        )
+        sys = PersoODE.ReactionSystem(rn)
+        @test sys.flux_jac.update! isa ext.SparseJacKernel
+
+        x, y, z = 1.5, 0.7, 0.4
+        v1v, v2v, v3v, K1v, K2v = 2.0, 3.0, 4.0, 1.5, 2.5
+        d = 1.0 + x^2 / K1v + y / K2v
+        ddx = 2.0 * x / K1v
+        ddy = 1.0 / K2v
+        expected_v = [v1v * x / d, v2v * y / d, v3v * x * y / d^2]
+        expected_J = [
+            v1v * (d - x * ddx) / d^2        -v1v * x * ddy / d^2             0.0;
+            -v2v * y * ddx / d^2             v2v * (d - y * ddy) / d^2        0.0;
+            v3v * y * (d - 2 * x * ddx) / d^3 v3v * x * (d - 2 * y * ddy) / d^3 0.0
+        ]
+
+        @test sys.y0 == [1.2, 0.8, 0.3]
+        @test sys.flux!(zeros(3), [x, y, z]) ≈ expected_v rtol = 1e-13 atol = 1e-14
+        @test Matrix(sys.flux_jac([x, y, z])) ≈ expected_J rtol = 1e-13 atol = 1e-14
+        @test catalyst_bytes(sys, zeros(3), sys.y0) == (0, 0)
     end
 end

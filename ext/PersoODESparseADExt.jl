@@ -1,5 +1,6 @@
 module PersoODESparseADExt
 
+import PersoODE
 using PersoODE: ReactionSystem, InPlaceFluxJacobian
 using SparseArrays: SparseMatrixCSC, nnz, nonzeros, nzrange, rowvals
 using ForwardDiff: Dual, Partials, partials
@@ -25,6 +26,13 @@ struct ColoredFlux{F, N}
     rates::Vector{Dual{FluxTag, Float64, N}}
     batches::Vector{BatchTable}
     dirty::Base.RefValue{Bool}
+end
+
+# Reusing a prepared solver.system can reuse the read-only extraction tables.
+# Copy the seeded duals and their recovery flag together after a failed update.
+function PersoODE._solver_jacobian_update(work::ColoredFlux)
+    return ColoredFlux(work.flux!, work.ncolors, copy(work.states), similar(work.rates),
+                       work.batches, Ref(work.dirty[]))
 end
 
 @generated function _extract_lanes!(values::Vector{Float64},

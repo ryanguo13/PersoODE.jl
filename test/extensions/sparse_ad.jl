@@ -127,13 +127,24 @@ end
         n = 32
         S = sparse(1:n, cld.(1:n, 16), -ones(n))
         y = collect(1.0:n)
-        jac = PERSOSolver(ReactionSystem(S, flaky!, y), ones(n)).system.flux_jac
+        prepared = PERSOSolver(ReactionSystem(S, flaky!, y), ones(n)).system
+        jac = prepared.flux_jac
         expected = sparse(cld.(1:n, 16), 1:n, 2 .* y)
         @test jac(y) == expected
         fail[] = true
         @test_throws ErrorException jac(y)
         fail[] = false
+        # A second solver using the prepared system needs independent duals,
+        # including when an interrupted batch left active seeds behind.
+        other = PERSOSolver(prepared, ones(n)).system.flux_jac
+        @test other.update!.states !== jac.update!.states
+        @test other.update!.rates !== jac.update!.rates
+        @test other.update!.dirty !== jac.update!.dirty
+        @test other.update!.batches === jac.update!.batches
+        G = other(2 .* y)
         @test jac(y) == expected
+        @test G == 2 .* expected
+        @test jacobian_bytes(other, y) == 0
         @test jacobian_bytes(jac, y) == 0
     end
 
@@ -161,9 +172,14 @@ end
         out = ReactionSystem(; S, flux = y -> [y[1] * y[2]], y0 = y)
         @test PERSOSolver(out, ones(2)).system.flux_jac(y) == [0.2 0.8]
         typed!(v::Vector{Float64}, y::Vector{Float64}) = (v[1] = y[1])
-        for jac in (y -> [1.0 0.0], InPlaceFluxJacobian(sparse([1.0 0.0]), (G, y) -> G))
-            system = ReactionSystem(S, typed!, y; flux_jac = jac)
-            @test PERSOSolver(system, ones(2)).system.flux_jac === jac
-        end
+        jac = y -> [1.0 0.0]
+        system = ReactionSystem(S, typed!, y; flux_jac = jac)
+        @test PERSOSolver(system, ones(2)).system.flux_jac === jac
+        inplace = InPlaceFluxJacobian(sparse([1.0 0.0]), (G, y) -> G)
+        system = ReactionSystem(S, typed!, y; flux_jac = inplace)
+        prepared = PERSOSolver(system, ones(2)).system.flux_jac
+        @test prepared.update! === inplace.update!
+        @test prepared.template !== inplace.template
+        @test prepared(y) == [1.0 0.0]
     end
 end

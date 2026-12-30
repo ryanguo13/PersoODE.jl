@@ -63,7 +63,8 @@ Here Catalyst's combinatorial convention gives the forward rate `kf * X^2 / 2`.
 PersoODE puts both reactions in one group and monitors the pool `X + 2Y`.
 The symbolic Jacobian has one row per flux and one column per species.
 Its in-place update reuses a sparse matrix, so copy `sys.flux_jac(y)` if
-you need to keep a snapshot.
+you need to keep a snapshot. Solvers constructed from the same `sys` reuse
+the compiled functions and each update their own Jacobian matrix.
 
 ## Conversion options
 
