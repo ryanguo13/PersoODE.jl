@@ -231,11 +231,45 @@ function (d::DenseOutput)(ts::AbstractVector, idxs, ::Type{Val{0}}, p, continuit
     return SciMLBase.DiffEqArray(vals, ts)
 end
 
+# Validate the entire grid before writing. A scalar selection produces a
+# vector, otherwise each column holds the selected state at one time.
+function (d::DenseOutput)(out, ts::AbstractVector, idxs, ::Type{Val{0}}, p, continuity)
+    continuity in (:left, :right) || throw(ArgumentError("Expected :left or :right"))
+    indices = _checked_indices(d, idxs)
+    if indices isa Integer
+        expected = (length(ts),)
+    elseif indices === nothing || indices isa AbstractVector{<:Integer}
+        n = indices === nothing ? length(first(d.left)) : length(indices)
+        expected = (n, length(ts))
+    else
+        out .= d(ts, idxs, Val{0}, p, continuity)
+        return out
+    end
+    size(out) == expected || throw(DimensionMismatch("Expected output size $expected"))
+    t0, tf = first(d.t), last(d.t)
+    for t in ts
+        t0 <= t <= tf || throw(DomainError(t, "Time outside the solution interval"))
+    end
+    j = 1
+    for (k, t) in zip(axes(out, ndims(out)), ts)
+        j = _next_bracket(d.t, j, t)
+        if indices isa Integer
+            out[k] = _eval_at_bracket(d, j, t, indices, continuity)
+        else
+            _eval_at_bracket!(view(out, :, k), d, j, t, indices, continuity)
+        end
+    end
+    return out
+end
+
 function (d::DenseOutput)(out, t::Real, idxs, ::Type{Val{0}}, p, continuity)
     continuity in (:left, :right) || throw(ArgumentError("Expected :left or :right"))
     first(d.t) <= t <= last(d.t) || throw(DomainError(t, "Time outside the solution interval"))
     j = searchsortedfirst(d.t, t)
-    idxs = _checked_indices(d, idxs)
+    return _eval_at_bracket!(out, d, j, t, _checked_indices(d, idxs), continuity)
+end
+
+@inline function _eval_at_bracket!(out, d::DenseOutput, j::Int, t::Real, idxs, continuity)
     if idxs isa Integer
         out .= _eval_at_bracket(d, j, t, idxs, continuity)
         return out
@@ -243,6 +277,8 @@ function (d::DenseOutput)(out, t::Real, idxs, ::Type{Val{0}}, p, continuity)
     if d.t[j] == t
         state = continuity == :left ? d.left[j] : d.right[j]
         if idxs === nothing
+            length(out) == length(state) ||
+                throw(DimensionMismatch("Output length must match the state length"))
             copyto!(out, state)
         elseif idxs isa AbstractVector{<:Integer}
             @inbounds for (k, i) in zip(eachindex(out, idxs), idxs)

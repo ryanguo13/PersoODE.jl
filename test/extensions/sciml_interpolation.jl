@@ -43,6 +43,27 @@ using Test, PersoODE, SciMLBase
             @test sol(ts; idxs=BitVector([false, true]), continuity).u == [u[2:2] for u in expected]
         end
 
+        for continuity in (:left, :right), idxs in (nothing, 1, [2, 1, 2], [false, true])
+            expected = Array(sol(mixed; idxs, continuity))
+            out = similar(expected)
+            @test sol(out, mixed; idxs, continuity) === out
+            @test out == expected
+        end
+        for (idxs, out) in ((nothing, zeros(2, 0)), (1, Float64[]), ([true, false], zeros(1, 0)))
+            @test sol(out, Float64[]; idxs) === out
+        end
+        for t in (0., mid, 0.5, 1.), n in (1, 3)
+            out = fill(-1., n)
+            @test_throws DimensionMismatch sol(out, t)
+            @test all(==(-1.), out)
+        end
+        batch = fill(-1., 2, 2)
+        @test_throws DomainError sol(batch, [mid, 1.01])
+        @test_throws DimensionMismatch sol(batch, [mid])
+        @test_throws DimensionMismatch sol(batch, [mid, 1.]; idxs=[true, false])
+        @test_throws BoundsError sol(batch, [mid, 1.]; idxs=[1, 3])
+        @test all(==(-1.), batch)
+
         for idxs in (0, 3, [2, 0], [1, 3], [true], falses(3))
             @test_throws BoundsError sol(mid; idxs)
             @test_throws BoundsError sol([0., mid, 1.]; idxs)
